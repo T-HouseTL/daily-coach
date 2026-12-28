@@ -1,4 +1,6 @@
 // Small DOM helpers. Text goes in as text nodes, never as HTML.
+import { ICONS } from './icons.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 export function h(tag, attrs, ...kids) {
@@ -21,19 +23,8 @@ export function s(tag, attrs, ...kids) {
   return el;
 }
 
-const PATHS = {
-  today: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4',
-  breathe: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
-  fast: 'M12 5a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 9v4l3 2 M10 2h4',
-  moves: 'M13 4a2 2 0 1 0 0 .1 M5 20l4-6 3 2v5 M9 14l1-6 4 2 4 1 M10 8L6 11',
-  progress: 'M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16v-6',
-  settings: 'M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5v4 M8 15v4',
-  back: 'M15 5l-7 7 7 7',
-  done: 'M5 12.5l4.5 4.5L19 7.5',
-};
-
-export const icon = (name) => s('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
-  s('path', { d: PATHS[name] }));
+export const icon = (name, size = 26) => s('svg', { viewBox: '0 0 256 256', width: size, height: size, fill: 'currentColor', 'aria-hidden': 'true', class: 'icon' },
+  ...ICONS[name].map(([d, soft]) => s('path', soft ? { d, opacity: 0.25 } : { d })));
 
 export const button = (label, onclick, cls = '') => h('button', { type: 'button', class: cls || false, onclick }, label);
 export const field = (label, input, hint) => h('label', { class: 'field' }, h('span', null, label), input, hint ? h('small', null, hint) : null);

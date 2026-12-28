@@ -1,8 +1,41 @@
 // Beeps by WebAudio and a recorded voice. Both unlock on the first tap and have their own switch.
 let ctx = null;
-const on = { sound: true, voice: true };
+const on = { sound: true, buzz: false, voice: true };
+
+// Vibration. Android has it in the browser. An iPhone gives a short tap through a hidden switch, on some iOS versions only. Computers have none.
+export const FEEDBACK = { sound: 'Sound', vibrate: 'Vibration', both: 'Sound and vibration', off: 'None' };
+export const feedbackOf = (s) => (FEEDBACK[s.feedback] ? s.feedback : s.sound === false ? 'off' : 'sound');
+export function phoneKind(agent = '', touch = 0) {
+  if (/Android/i.test(agent)) return 'android';
+  return /iPhone|iPad|iPod/.test(agent) || (/Mac/.test(agent) && touch > 1) ? 'iphone' : 'computer';
+}
+const kind = () => (typeof navigator === 'undefined' ? 'computer' : phoneKind(navigator.userAgent, navigator.maxTouchPoints));
+export const canBuzz = () => (kind() === 'android' ? 'yes' : kind() === 'iphone' ? 'maybe' : 'no');
+// A computer that is set to vibration still has to be heard.
+export const modeFor = (choice, can) => ({ sound: choice === 'sound' || choice === 'both' || (choice === 'vibrate' && can === 'no'), buzz: (choice === 'vibrate' || choice === 'both') && can !== 'no' });
+
+let tapper = null;
+export function buzz(ms = 40) {
+  if (!on.buzz) return;
+  try {
+    if (kind() === 'android') { navigator.vibrate?.(ms); return; }
+    if (!tapper) {
+      const input = document.createElement('input');
+      tapper = document.createElement('label');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      input.tabIndex = -1;
+      tapper.append(input);
+      tapper.hidden = true;
+      tapper.setAttribute('aria-hidden', 'true');
+      document.body.append(tapper);
+    }
+    tapper.click();
+  } catch { /* no vibration here */ }
+}
 
 // One sound file per voice, with a list of where each phrase starts and how long it is. Made by docs/voice/make.py.
+// The number after ? goes up when the recordings change, so that no phone keeps the old ones.
 export const VOICES = {
   woman1: 'Woman 1, warm and soft', woman2: 'Woman 2, livelier', woman3: 'Woman 3, British, calm', man1: 'Man, British',
 };
@@ -11,7 +44,7 @@ let who = '', raw = null, map = null, audio = null, playing = [];
 async function load(id) {
   who = id; raw = map = audio = null;
   try {
-    const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a`), fetch(`./assets/voice/${id}.json`)]);
+    const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?2`), fetch(`./assets/voice/${id}.json?2`)]);
     if (!a.ok || !b.ok) throw new Error('no voice');
     const [bytes, list] = [await a.arrayBuffer(), await b.json()];
     if (who !== id) return;
@@ -34,8 +67,9 @@ export function hush() {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 }
 
-export function configure({ sound, voice, voiceWho }) {
-  on.sound = sound;
+export function configure(set) {
+  const { voice, voiceWho } = set;
+  Object.assign(on, modeFor(feedbackOf(set), canBuzz()));
   on.voice = voice;
   if (!voice) hush();
   const id = VOICES[voiceWho] ? voiceWho : 'woman1';
@@ -55,6 +89,7 @@ export function unlock() {
 export const context = () => ctx;
 
 export function beep(freq = 660, secs = 0.15) {
+  buzz(Math.round(secs * 1000));
   if (!on.sound || !ctx) return;
   try {
     const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;

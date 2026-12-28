@@ -1,15 +1,16 @@
-import { h, button, clock, hhmm, check } from '../ui.js';
-import { schedule, dueNow, fastState, eatingWindow, healthFlags, dateKey, daysBetween, toMin, weightTrend } from '../core.js';
-import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays, weights, entry } from '../data.js';
-import { activeQuits, quitState, since } from '../quit.js';
-import { hm } from '../body.js';
-import { eaten, foodOn, foodPlan } from '../food.js';
-import { pushupsFor } from '../sessions.js';
+import { h, button, icon, hhmm, check } from '../ui.js';
+import { schedule, dueNow, dateKey, daysBetween, toMin } from '../core.js';
+import { settingsOf, statusOf, dayRecord, waterLastHour, latestTest, allDays } from '../data.js';
+import { tiles, chosen, moved, week, TILES } from '../tiles.js';
+import { lastBackup, saveBackup } from '../backup.js';
 import { longState } from '../longfast.js';
-import { LIB } from '../library.js';
 
 let dayOpen = false;
 let moreOpen = false;
+let tilesOpen = false;
+const ICON = { breath: 'breathe' };
+const iconFor = (i) => ({ morning: 'pushups', evening: 'pushups', calisthenics: 'pushups', weigh: 'weight', lymph: 'lymph', breathe: 'breathe', walk: 'walk', dance: 'dance', ground: 'ground', flow: 'flow', stretch: 'stretch',
+  water: 'water', firstmeal: 'meal', lastmeal: 'meal', eatclose: 'fast' }[i.id] || (/^kegel/.test(i.id) ? 'kegel' : 'done'));
 
 export function today(root, ctx) {
   const { store } = ctx;
@@ -40,15 +41,15 @@ export function today(root, ctx) {
   const label = (item) => (isSession(item) ? 'Start' : item.kind === 'weigh' ? 'Type my weight' : item.kind === 'water' ? 'I drank it' : 'Done');
 
   const nowCard = due.current
-    ? h('section', { class: 'now' },
+    ? h('section', { class: 'now' }, icon(iconFor(due.current), 44),
       h('p', { class: 'quiet' }, due.due ? `Now, since ${due.current.time}` : `Next, at ${due.current.time}`),
       h('h2', null, due.current.title),
       h('p', { class: 'quiet' }, `About ${due.current.minutes} min`),
       button(label(due.current), () => start(due.current), 'primary big'))
-    : h('section', { class: 'now' }, h('h2', null, 'Nothing left for today'), h('p', { class: 'quiet' }, 'Tomorrow starts with water.'));
+    : h('section', { class: 'now' }, icon('sleep', 44), h('h2', null, 'Nothing left for today'), h('p', { class: 'quiet' }, 'Tomorrow starts with water.'));
 
   const next = due.next.length
-    ? h('ul', { class: 'rows' }, due.next.map((i) => h('li', null, h('span', { class: 'time' }, i.time), h('span', { class: 'grow' }, i.title))))
+    ? h('ul', { class: 'rows' }, due.next.map((i) => h('li', null, h('span', { class: 'time' }, i.time), icon(iconFor(i), 22), h('span', { class: 'grow' }, i.title))))
     : null;
 
   const missed = due.missed[0];
@@ -60,46 +61,30 @@ export function today(root, ctx) {
       due.missed.length > 1 ? button('Drop all', () => due.missed.forEach((i) => mark(i, 'dropped')), 'plain') : null)
     : null;
 
-  // strip: fasting, water, push-ups
-  const flags = healthFlags(set.health);
-  let fast = null;
   const long = longState(set.longFast, now);
-  if (long) {
-    const left = Math.ceil((long.phase === 'planned' ? set.longFast.start - now : long.left) / 60000);
-    fast = h('a', { class: 'tile', href: '#/fast' }, h('span', { class: 'num' }, long.phase === 'reached' ? 'Reached' : `${Math.floor(left / 60)} h ${left % 60} min`),
-      h('span', { class: 'quiet' }, long.phase === 'planned' ? `until your ${set.longFast.hours} hour fast` : long.phase === 'reached' ? `${set.longFast.hours} hour fast. End it here` : `left of your ${set.longFast.hours} hour fast`));
-  } else if (!flags.noFast) {
-    const plan = set.fastPlan === '5:2' ? { type: '5:2', lightDays: set.lightDays } : eatingWindow(set);
-    const f = fastState(plan, now);
-    const left = (f.until - now) / 60000;
-    const text = f.progress === null ? (f.phase === 'light' ? 'Light day' : 'Usual day')
-      : `${Math.floor(left / 60)} h ${Math.floor(left % 60)} min`;
-    const sub = f.progress === null ? '5:2 plan' : f.phase === 'eating' ? `Eating until ${hhmm(f.until)}` : `Fasting until ${hhmm(f.until)}`;
-    fast = h('a', { class: 'tile', href: '#/fast' }, h('span', { class: 'num' }, text), h('span', { class: 'quiet' }, sub));
-  }
-  const water = waterToday(st, day);
   const lastWater = Object.values(st.days[day] || {}).filter((e) => e.id.startsWith('water-') && !e.deleted).sort((a, b) => b.t - a.t)[0];
-  const waterTile = h('div', { class: 'tile' },
-    h('span', { class: 'num' }, `${(water / 1000).toFixed(2)} l`),
-    h('span', { class: 'quiet' }, `Water, goal ${(set.waterGoal / 1000).toFixed(1)} l`),
-    h('span', { class: 'row' }, button('+250 ml', () => drink(250)), lastWater ? button('Undo', () => store.remove(day, lastWater.id), 'plain') : null));
-  const target = pushupsFor(st, day).target;
-  const pushTile = h('div', { class: 'tile' }, h('span', { class: 'num' }, `${pushupsOn(st, day)} of ${target}`), h('span', { class: 'quiet' }, 'Push-ups today'), h('a', { href: '#/progress' }, 'All habits and goals'));
+  const tile = (t) => {
+    const inner = [h('span', { class: 'with-icon' }, icon(ICON[t.id] || t.id), h('span', { class: 'quiet' }, t.name)), h('span', { class: 'num' }, t.value),
+      t.share === null ? null : h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `transform: scaleX(${t.share.toFixed(3)})` })),
+      h('span', { class: 'quiet' }, t.sub)];
+    return t.id === 'water' ? h('div', { class: 'tile' }, inner, h('span', { class: 'row' }, button('+250 ml', () => drink(250)), lastWater ? button('Undo', () => store.remove(day, lastWater.id), 'plain') : null))
+      : h('a', { class: 'tile', href: t.href }, inner);
+  };
+  const mine = chosen(st), pick = (list) => store.set('tiles', list);
+  const change = h('details', { class: 'more', open: tilesOpen, ontoggle: (e) => { tilesOpen = e.target.open; } },
+    h('summary', null, 'Change the dashboard'),
+    h('ul', { class: 'rows' }, [...mine, ...Object.keys(TILES).filter((id) => !mine.includes(id))].map((id) => h('li', null,
+      h('div', { class: 'grow' }, check(TILES[id], mine.includes(id), (on) => pick(on ? [...mine, id] : mine.filter((x) => x !== id)))),
+      mine.indexOf(id) > 0 ? h('button', { type: 'button', class: 'plain', 'aria-label': `Move ${TILES[id]} up`, onclick: () => pick(moved(mine, id)) }, 'Move up') : null))),
+    set.tiles ? button('Back to the default view', () => pick(null)) : null);
 
-  const scale = weights(st);
-  const kg = weightTrend(scale, scale.at(-1)?.day);
-  const weightTile = flags.noWeight || !kg ? null
-    : h('a', { class: 'tile', href: '#/weight' }, h('span', { class: 'num' }, `${kg.toFixed(1)} kg`), h('span', { class: 'quiet' }, set.weightGoal ? `Weight, goal ${set.weightGoal.toFixed(1)} kg` : 'Weight, 7-day average'));
-
-  const steps = entry(st, day, 'steps'), sleep = entry(st, day, 'sleep');
-  const bodyTile = h('a', { class: 'tile', href: '#/body' }, h('span', { class: 'num' }, steps ? steps.n.toLocaleString('en-GB') : sleep ? hm(sleep.mins) : 'Sleep, steps'),
-    h('span', { class: 'quiet' }, steps ? `Steps${sleep ? `, slept ${hm(sleep.mins)}` : ''}` : sleep ? 'Slept last night' : 'From your phone or watch'));
-  const plan = foodOn(st) ? foodPlan(st, day) : null, ate = plan && eaten(st, day);
-  const foodTile = plan ? h('a', { class: 'tile', href: '#/food' }, h('span', { class: 'num' }, `${ate.kcal.toLocaleString('en-GB')} kcal`),
-    h('span', { class: 'quiet' }, `Food, goal ${plan.goal.toLocaleString('en-GB')}. Protein ${ate.protein}${plan.protein ? ` of ${plan.protein}` : ''} g`)) : null;
-  const quits = activeQuits(st), q = quits[0];
-  const quitTile = h('a', { class: 'tile', href: '#/quit' }, h('span', { class: 'num' }, q ? since(quitState(st, q, Date.now()).free) : 'Quit a habit'),
-    h('span', { class: 'quiet' }, q ? `Free of: ${q.name}${quits.length > 1 ? `, and ${quits.length - 1} more` : ''}` : 'Smoking, sugar, anything'));
+  const days = week(st, day), nowDay = days.at(-1);
+  const chart = h('section', null, h('h2', { class: 'with-icon' }, icon('week'), 'Last 7 days'),
+    h('ol', { class: 'week' }, days.map((d) => {
+      const name = new Date(`${d.day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' });
+      return h('li', { 'aria-label': `${name}: ${d.of ? `${d.done} of ${d.of} habits done` : 'nothing planned'}` },
+        h('span', { class: 'col' }, h('span', { style: `transform: scaleY(${d.of ? (d.done / d.of).toFixed(3) : 0})` })), h('span', { class: 'quiet' }, d.of ? `${d.done}/${d.of}` : '0'), h('span', { class: 'quiet' }, name));
+    })), h('a', { class: 'more-link', href: '#/progress' }, 'All habits and goals'));
 
   const easy = long?.phase === 'running' ? h('p', { class: 'note' }, 'Long fast: half the push-ups, no calisthenics, keep the rest easy. If you feel faint, lie down and end the fast.') : null;
   const tooMuch = waterLastHour(st, day, Date.now()) > 1000
@@ -108,9 +93,8 @@ export function today(root, ctx) {
   const test = latestTest(st, 'pushup');
   const retest = test && daysBetween(test.day, day) >= 14
     ? h('p', { class: 'note' }, 'Two weeks since your last test. ', h('a', { href: '#/progress' }, 'Test push-ups and plank again')) : null;
-  const lastBackup = Number(ctx.read('daily-coach-backup')) || 0;
-  const backup = !ctx.sync.on && allDays(st).length >= 7 && Date.now() - lastBackup > 7 * 86400000
-    ? h('p', { class: 'note' }, 'No backup in the last week. ', h('a', { href: '#/settings' }, 'Save a backup file')) : null;
+  const backup = !ctx.sync.on && allDays(st).length >= 7 && Date.now() - lastBackup(ctx) > 7 * 86400000
+    ? h('div', { class: 'note' }, h('p', null, 'No backup in the last week.'), button('Back up now', async () => { if (await saveBackup(ctx)) ctx.rerender(); })) : null;
   const syncLine = ctx.sync.on
     ? h('p', { class: ctx.sync.error ? 'warn' : 'quiet' }, ctx.sync.error || (ctx.sync.last ? `Last synced ${hhmm(new Date(ctx.sync.last))}` : 'Not synced yet'))
     : null;
@@ -121,7 +105,7 @@ export function today(root, ctx) {
       const rows = items.map((i) => {
         const done = status[i.id];
         return h('li', { class: done || false },
-          h('span', { class: 'time' }, i.time),
+          h('span', { class: 'time' }, i.time), icon(iconFor(i), 22),
           h('span', { class: 'grow' }, i.title, done ? h('small', null, done === 'done' ? 'Done' : done === 'skipped' ? 'Skipped' : 'Dropped') : null),
           done
             ? (i.id === 'weigh' && done === 'done' ? button('Change', () => start(i), 'plain') : button('Undo', () => store.remove(day, `item-${i.id}`), 'plain'))
@@ -150,13 +134,12 @@ export function today(root, ctx) {
   root.append(
     safari || '',
     store.lastError ? h('p', { class: 'warn', role: 'alert' }, store.lastError) : '',
+    h('div', null, h('h1', null, now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
+      h('p', { class: 'quiet' }, nowDay.of ? `${nowDay.done} of ${nowDay.of} habits done today` : 'Your first day starts now')),
+    h('div', { class: 'cols' }, h('div', null, nowCard, next || '', missedLine || ''), h('div', null, ctx.desk.panel(), easy || '', tooMuch || '')),
+    h('div', { class: 'strip' }, tiles(st, now).map(tile)), change,
     h('div', { class: 'cols' },
-      h('div', null, nowCard, next || '', missedLine || '', whole,
-        h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), foodTile || flags.noWeight ? '' : h('p', { class: 'planlink' }, h('a', { href: '#/food' }, 'Count calories and protein')), more),
-      h('div', null,
-        h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || '', foodTile || '', bodyTile, quitTile),
-        easy || '', tooMuch || '',
-        h('div', { class: 'desk' }, ctx.desk.panel()),
-        retest || '', backup || '', syncLine || '')),
+      h('div', null, whole, h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), more),
+      h('div', null, chart, retest || '', backup || '', syncLine || '')),
   );
 }

@@ -5,7 +5,7 @@ import { buildSession } from '../sessions.js';
 import { LIB } from '../library.js';
 import { mountDemo } from '../demo.js';
 import { musicPanel } from '../music.js';
-import { beep, signal, say, hush } from '../sound.js';
+import { beep, buzz, signal, say, hush } from '../sound.js';
 
 const LEAD = 3000;
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,7 +123,7 @@ export function player(root, ctx, [id, turn]) {
       } else {
         const n = Math.min(x.reps, Math.floor((now - startAt) / (tempoOf(x) * 1000)) + 1);
         tick.num.textContent = String(n);
-        if (n !== said) { said = n; say(n); }
+        if (n !== said) { said = n; say(n); buzz(30); }
       }
     } else if (phase === 'rest') {
       const left = Math.ceil((endAt - now) / 1000);

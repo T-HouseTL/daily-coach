@@ -97,6 +97,14 @@ const flow = () => [
 const stretch = () => [step('deepSquat', { secs: 40, rest: 10 }), step('kneeFlow', { reps: 6, rest: 10 }),
   ...sided('backTurn', { secs: 32, rest: 5 }), step('hipSwitch', { secs: 60, rest: 0 })];
 
+// Eye break. `say` is recorded, so a new sentence needs docs/voice/make.py.
+export const EYE_STEPS = [
+  { name: 'Look far away', secs: 20, how: 'Out of the window, or at the far end of the room, 6 metres or more.', say: 'Look far away, out of the window.' },
+  { name: 'Blink slowly', secs: 15, how: 'Close your eyes softly, wait a moment, open them again.', say: 'Now blink slowly. Close your eyes softly, and open them again.' },
+  { name: 'Near and far', secs: 20, how: 'Look at your thumb, then at something far behind it. Change every three seconds.', say: 'Look at your thumb, then far away. Keep changing.' },
+  { name: 'Follow the dot', secs: 20, how: 'Keep your head still and move only your eyes.', say: 'Look at the screen. Follow the dot, with your head still.', dot: 'round' },
+  { name: 'Close and rest', secs: 15, how: 'Eyes closed, shoulders down, breathe out slowly.', say: 'Close your eyes and rest. Drop your shoulders.' },
+];
 export const BREAK_MOVES = ['march', 'chestOpener', 'twist', 'soleus', 'hops', 'neck', 'chairTap', 'hipFlexor', 'armSwing', 'calfRaise'];
 const breakStep = (move) => step(move, LIB[move].mode === 'time' ? { secs: 60 } : { reps: 10 });
 

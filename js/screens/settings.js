@@ -1,7 +1,8 @@
 import { h, button, field, check, section, hhmm, toast } from '../ui.js';
 import { buildICS, buildBreakICS, dateKey } from '../core.js';
 import { settingsOf } from '../data.js';
-import { VOICES, configure, unlock, sample } from '../sound.js';
+import { VOICES, configure, unlock, sample, signal, canBuzz, feedbackOf, FEEDBACK } from '../sound.js';
+import { backupPanel } from '../backup.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const HEALTH = [
@@ -62,7 +63,12 @@ export function settings(root, ctx) {
     field('Water goal, ml', input('waterGoal', 'number', { min: 500, max: 4000, step: 100 })),
     field('Figure', h('select', { onchange: (e) => store.set('figure', e.target.value) },
       ['man', 'woman'].map((x) => h('option', { value: x, selected: set.figure === x }, x === 'man' ? 'Man' : 'Woman')))),
-    sw('sound', 'Beeps')));
+    field('Signals', h('select', { onchange: (e) => { store.set('feedback', e.target.value); unlock(); configure(settingsOf(store.state)); signal(); } },
+      Object.entries(FEEDBACK).map(([id, label]) => h('option', { value: id, selected: feedbackOf(set) === id }, label)))),
+    button('Try it', () => { unlock(); signal(); }),
+    h('p', { class: 'quiet' }, { yes: 'Signals mark the end of a set, a rest or a break. With vibration on, you also feel every count.',
+      maybe: 'With vibration on, you also feel every count. Apple allows it only on some iOS versions. If you feel nothing when you tap Try it, choose sound and vibration.',
+      no: 'A computer cannot vibrate, so it plays the sound instead. Your phone vibrates.' }[canBuzz()])));
 
   root.append(section('Voice',
     sw('voice', 'Spoken count and cues'),
@@ -71,16 +77,16 @@ export function settings(root, ctx) {
     button('Hear it', () => { unlock(); sample(); }),
     h('p', { class: 'quiet' }, 'The voice works offline once it has been heard. No sound on the iPhone? Check the silent switch.')));
 
-  root.append(section('Desk mode',
+  root.append(section('Computer breaks',
     field('From', input('deskFrom', 'time')), field('To', input('deskTo', 'time')),
     field('Break every, minutes', input('deskEvery', 'number', { min: 15, max: 120, step: 5 })),
-    sw('eyeAlerts', 'Also an eye alert every 20 minutes'),
-    h('p', { class: 'quiet' }, 'Desk mode works only while this app is open on a computer. Turn it on from Today.')));
+    sw('eyeAlerts', 'Also a short eye alert every 20 minutes'),
+    h('p', { class: 'quiet' }, 'The times From and To are for the calendar file. On a computer the reminder runs whenever this app is open.')));
 
   root.append(section('Calendar reminders',
     h('div', { class: 'row wrap' },
       button('Add day to calendar', () => download('daily-coach.ics', buildICS(set, base), 'text/calendar'), 'primary'),
-      button('Desk breaks file', () => download('daily-coach-breaks.ics', buildBreakICS(set, base), 'text/calendar'))),
+      button('Add computer breaks to calendar', () => download('daily-coach-breaks.ics', buildBreakICS(set, base), 'text/calendar'))),
     h('ol', null,
       h('li', null, 'On the Mac, open the downloaded file.'),
       h('li', null, 'Choose New Calendar in iCloud, then the iPhone gets it too.'),
@@ -102,19 +108,7 @@ export function settings(root, ctx) {
         sync.error ? h('p', { class: 'warn', role: 'alert' }, sync.error) : '',
         button('Connect', () => { const v = token.value.trim(); token.value = ''; if (v) sync.connect(v); }, 'primary'))));
 
-  const file = h('input', {
-    type: 'file', accept: '.json,application/json', onchange: async (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      try { store.importText(await f.text()); toast('Backup merged in.'); redraw(); } catch (err) { toast(err.message); }
-    },
-  });
-  root.append(section('Backup',
-    button('Save a backup file', () => {
-      download(`daily-coach-backup-${dateKey(new Date())}.json`, store.exportText(), 'application/json');
-      ctx.write('daily-coach-backup', String(Date.now()));
-    }),
-    field('Restore from a backup', file, 'The file is merged with what is here. Newer entries win.')));
+  root.append(section('Backup and restore', ...backupPanel(ctx, redraw)));
 
   root.append(section('Health answers', healthList(set.health, (v) => store.set('health', v))));
 

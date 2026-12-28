@@ -1,5 +1,6 @@
 import { h, button, field } from '../ui.js';
 import { dateKey } from '../core.js';
+import { restoreField } from '../backup.js';
 import { healthList } from './settings.js';
 
 export function firstrun(root, ctx) {
@@ -26,7 +27,14 @@ export function firstrun(root, ctx) {
   function other() {
     const token = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'GitHub token' });
     const note = h('p', { class: 'warn', role: 'alert' });
-    view.replaceChildren(h('h1', null, 'Connect this device'),
+    view.replaceChildren(h('h1', null, 'Bring your data here'),
+      restoreField(ctx, () => {
+        if (!store.state.settings.setupDone?.v) { note.textContent = 'This backup holds no finished plan. Set this device up instead.'; return; }
+        ctx.desk.auto();
+        ctx.go('#/');
+        ctx.rerender();
+      }),
+      h('h2', null, 'Or connect to the other device'),
       h('p', null, 'On the first device, open Settings and turn on Computer and phone together. Then paste the same GitHub token here.'),
       field('GitHub token', token),
       button('Connect', async (e) => {
@@ -38,6 +46,7 @@ export function firstrun(root, ctx) {
         go.disabled = false;
         if (!ok) { note.textContent = ctx.sync.error; ctx.sync.disconnect(); return; }
         if (!store.state.settings.setupDone?.v) { note.textContent = 'Connected, but no plan was found there. Set this device up instead.'; return; }
+        ctx.desk.auto();
         ctx.go('#/');
         ctx.rerender();
       }, 'primary big'), button('Back', one, 'plain'), note);
@@ -63,6 +72,7 @@ export function firstrun(root, ctx) {
           store.set('setupDone', true),
         ].every(Boolean);
         if (!ok) { note.textContent = store.lastError; return; }
+        ctx.desk.auto();
         ctx.go('#/');
         ctx.rerender();
       }, 'primary big'), button('Back', two, 'plain'), note);

@@ -194,13 +194,13 @@ test('sync: creates a secret gist without the token in it, plain errors', async 
   assert.match(gone.error, /offline/);
 });
 
-test('desk nudge: snooze, meeting, silent after three', () => {
+test('desk nudge: snooze, meeting, never stops by itself', () => {
   let s = nudgeStep({ mode: 'off', at: 0, unanswered: 0 }, 'start', 0, 1000);
   assert.equal(s.at, 1000);
   for (let i = 0; i < 3; i++) s = nudgeStep(s, 'due', 5000, 1000);
-  assert.equal(s.mode, 'silent');
-  s = nudgeStep(s, 'back', 9000, 1000);
-  assert.deepEqual([s.mode, s.at, s.unanswered], ['running', 10000, 0]);
+  assert.deepEqual([s.mode, s.at, s.unanswered], ['running', 6000, 3]);
+  s = nudgeStep(s, 'back', 5500, 1000);
+  assert.deepEqual([s.mode, s.at, s.unanswered], ['running', 6000, 0], 'touching the app does not move the break');
   assert.equal(nudgeStep(s, 'meeting', 0, 1000).at, 3600000);
   assert.equal(nudgeStep(s, 'snooze', 0, 1000).at, 600000);
   assert.equal(nudgeStep(s, 'pause', 0, 1000).mode, 'paused');
@@ -335,11 +335,12 @@ test('lymph claps: nine on every spot; push-ups take turns; every voice knows ev
   const moves = buildSession(s.state, '2027-01-04', 'morning').steps.map((x) => x.move).filter(d.isPush);
   assert.deepEqual(moves.slice(0, 2), ['widePushup', 'closePushup']);
   const { LIB } = await import('../js/library.js');
+  const { EYE_STEPS } = await import('../js/sessions.js');
   const { VOICES, SAMPLE, partsOf } = await import('../js/sound.js');
   const { readFileSync } = await import('node:fs');
   for (const id of Object.keys(VOICES)) {
     const map = JSON.parse(readFileSync(new URL(`../assets/voice/${id}.json`, import.meta.url)));
-    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, ...Object.values(LIB).flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
+    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, 'Get up from the computer.', ...EYE_STEPS.map((x) => x.say), ...Object.values(LIB).flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
   }
 });
 
@@ -567,4 +568,31 @@ test('food: a careful goal, blocked where unsafe, and corrected from real weight
   assert.equal(kcalNow(st, { start: now - 5000, hours: 24, kcal: 500 }, now).sum, 300, 'food noted anywhere counts in a long fast');
   // Protein alone cannot hold more energy than the whole food.
   for (const [n, k, p] of Object.values(FOODS).flat()) assert.ok(k > 0 && p * 4 <= k * 1.02, n);
+});
+
+test('signals: sound or vibration, old switch kept, a computer is always heard', async () => {
+  const { feedbackOf, modeFor, phoneKind } = await import('../js/sound.js');
+  assert.deepEqual([feedbackOf({}), feedbackOf({ sound: false }), feedbackOf({ sound: false, feedback: 'both' })], ['sound', 'off', 'both']);
+  assert.deepEqual(modeFor('vibrate', 'yes'), { sound: false, buzz: true });
+  assert.deepEqual(modeFor('vibrate', 'no'), { sound: true, buzz: false });
+  assert.deepEqual(modeFor('off', 'yes'), { sound: false, buzz: false });
+  assert.deepEqual([phoneKind('Linux; Android 15'), phoneKind('iPhone'), phoneKind('Macintosh', 5), phoneKind('Macintosh', 0)], ['android', 'iphone', 'iphone', 'computer']);
+});
+
+test('dashboard: eight default tiles with data on day one, choice and order kept', async () => {
+  const t = await import('../js/tiles.js');
+  const s = createStore(memory()), now = new Date('2027-01-05T10:00');
+  const list = t.tiles(s.state, now);
+  assert.deepEqual(list.map((x) => x.id), t.DEFAULT_TILES);
+  for (const x of list) assert.ok(x.value && x.sub && x.name && !/undefined|NaN/.test(x.value + x.sub), x.id);
+  s.put('2027-01-05', 'water-a', { ml: 1000 });
+  assert.equal(t.tiles(s.state, now).find((x) => x.id === 'water').share, 0.5);
+  s.set('tiles', t.moved(['water', 'plank', 'kegel', 'breath', 'quit'], 'plank'));
+  assert.deepEqual(t.tiles(s.state, now).map((x) => x.id), ['plank', 'water', 'kegel', 'breath', 'quit']);
+  s.set('tiles', null); s.set('health', { pregnant: true });
+  const ids = t.tiles(s.state, now).map((x) => x.id);
+  assert.ok(!ids.includes('fast') && !ids.includes('weight') && !ids.includes('food'));
+  assert.equal(t.week(s.state, '2027-01-05').length, 7);
+  const { ICONS } = await import('../js/icons.js');
+  for (const id of Object.keys(t.TILES)) assert.ok(ICONS[id === 'breath' ? 'breathe' : id], id);
 });

@@ -14,16 +14,15 @@ export function nudgeStep(state, event, now, every) {
     case 'meeting': return { ...next(MEETING, 'meeting'), unanswered: 0 };
     case 'answer': return { ...next(every), unanswered: 0 };
     case 'due': {
-      const unanswered = state.unanswered + 1;
-      // the third alert still sounds; after it, silence until the person is back
-      return unanswered >= 3 ? { mode: 'silent', at: 0, unanswered } : { ...next(every), unanswered };
+      // Alerts never stop by themselves: someone busy in another program looks the same as someone who is away.
+      return { ...next(every), unanswered: state.unanswered + 1 };
     }
-    case 'back': return state.mode === 'silent' ? { ...next(every), unanswered: 0 } : state;
+    case 'back': return { ...state, unanswered: 0 };
     default: return state;
   }
 }
 
-export function createNudge({ every, eyes, onWarn, onDue, onEye, onChange }) {
+export function createNudge({ every, eyes, keep, onWarn, onDue, onEye, onChange }) {
   let state = { mode: 'off', at: 0, unanswered: 0 };
   let worker = null;
   let eyeAt = 0;
@@ -41,33 +40,39 @@ export function createNudge({ every, eyes, onWarn, onDue, onEye, onChange }) {
   const send = (event) => {
     state = nudgeStep(state, event, Date.now(), every() * 60000);
     if (event !== 'due') eyeAt = 0;
+    keep(state);
     arm();
     onChange(state);
   };
 
   return {
     get state() { return state; },
-    start() {
+    // `saved` is the state before a reload, so opening the app again does not push the break further away.
+    start(saved) {
       if (!worker) {
         worker = new Worker(new URL('./worker.js', import.meta.url));
         worker.onmessage = ({ data }) => {
           if (data.type === 'warn') onWarn();
           else if (data.name === 'eye') { eyeAt = 0; arm(); onEye(); }
           else if (state.mode === 'meeting') send('resume');
-          else { send('due'); onDue(); }
+          else { send('due'); onDue(state.unanswered); }
         };
       }
-      // Permission is asked here because this runs from the user's own tap.
-      try { if (window.Notification?.permission === 'default') Notification.requestPermission(); } catch { /* not offered */ }
-      send('start');
+      const mine = saved && (saved.mode === 'paused' || (['running', 'meeting'].includes(saved.mode) && saved.at > Date.now() && saved.at - Date.now() <= Math.max(every() * 60000, MEETING)));
+      if (!mine) { send('start'); return; }
+      state = { ...saved, unanswered: 0 };
+      arm();
+      onChange(state);
     },
     send,
-    back() { if (state.mode === 'silent') send('back'); },
+    back() { state = nudgeStep(state, 'back'); },
   };
 }
 
 export function notify(title, body) {
   try {
-    if (window.Notification?.permission === 'granted') new Notification(title, { body, tag: 'daily-coach' });
+    if (window.Notification?.permission !== 'granted') return;
+    const n = new Notification(title, { body, tag: 'daily-coach', renotify: true, requireInteraction: true, icon: './icons/icon-192.png' });
+    n.onclick = () => { window.focus(); n.close(); };
   } catch { /* the page still shows the break screen */ }
 }

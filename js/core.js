@@ -128,11 +128,12 @@ export const DEFAULTS = {
   fastPlan: '18:6', eatStart: '12:00', eatEnd: '18:00', lightDays: [1, 4],
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
-  weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
+  tiles: null, weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
   longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, breathTone: 'off', toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
   health: {},
 };
 
+export const hhmmOf = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 export const withDefaults = (s) => ({ ...DEFAULTS, ...s });
 export const healthFlags = (h = {}) => ({
   noFast: !!(h.under18 || h.pregnant || h.diabetes || h.eating),
@@ -361,8 +362,8 @@ export function breakTimes(settings) {
 
 export function buildBreakICS(settings, baseUrl, from = dateKey(new Date())) {
   return calendar('Daily Coach breaks', breakTimes(settings).map((time) => vevent({
-    uid: `break-${time.replace(':', '')}`, title: 'Stand up and rest your eyes', time, minutes: 3,
-    days: [1, 2, 3, 4, 5], url: `${baseUrl}#/do/break`, from,
+    uid: `break-${time.replace(':', '')}`, title: 'Get up from the computer, then eye exercises', time, minutes: 3,
+    days: [1, 2, 3, 4, 5], url: `${baseUrl}#/eyes`, from,
   })));
 }
 

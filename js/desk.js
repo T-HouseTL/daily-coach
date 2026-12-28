@@ -1,72 +1,92 @@
-// Desk mode on screen: the controls on Today and the break card.
-import { h, button, toast, hhmm } from './ui.js';
+// Computer breaks on screen: the panel on Today and the break card. On a computer it runs by itself whenever the app is open.
+import { h, button, icon, toast, hhmm } from './ui.js';
 import { createNudge, notify } from './nudge.js';
-import { BREAK_MOVES } from './sessions.js';
-import { settingsOf } from './data.js';
-import { LIB } from './library.js';
-import { beep, signal, unlock } from './sound.js';
+import { dateKey } from './core.js';
+import { ofKind, settingsOf } from './data.js';
+import { beep, say, signal } from './sound.js';
 
-export function createDesk({ store, go, changed }) {
-  let turn = 0;
-  let overlay = null;
-  let count = null;
+const KEY = 'daily-coach-desk'; // this device only, never synced
+export const isComputer = () => !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)) && window.matchMedia('(pointer: fine)').matches;
+
+export function createDesk({ store, go, changed, read, write }) {
+  let turn = Math.floor(Date.now() / 3600000) % 10;
+  let overlay = null, elsewhere = false;
   const settings = () => settingsOf(store.state);
+  const close = () => { overlay?.remove(); overlay = null; };
+  const saved = () => { try { return JSON.parse(read(KEY)); } catch { return null; } };
 
-  const close = () => {
-    clearInterval(count);
-    overlay?.remove();
-    overlay = null;
-  };
-
-  function breakCard() {
+  function breakCard(unanswered) {
     close();
-    signal();
-    notify('Time for a break', 'Stand up and look 6 metres away.');
-    const move = BREAK_MOVES[turn % BREAK_MOVES.length];
+    // After three alerts without an answer only the message comes, without sound.
+    if (unanswered <= 3) { signal(); setTimeout(() => say('Get up from the computer.'), 700); }
+    notify('Get up from the computer', 'Then do the eye exercises. It takes about three minutes.');
+    if (/^#\/?(do|eyes|breathe)/.test(location.hash)) return; // never cover a running exercise
     const mine = turn++;
-    const end = Date.now() + 20000;
-    const num = h('p', { class: 'huge' }, '20');
     const answer = (event, then) => () => { nudge.send(event); close(); then?.(); };
     overlay = h('div', { class: 'overlay', role: 'alertdialog', 'aria-label': 'Break' },
       h('div', { class: 'sheet' },
-        h('h2', null, 'Look at something 6 metres away'), num,
-        h('p', null, `Then: ${LIB[move].name}`),
-        button('Show me the move', answer('answer', () => go(`#/do/break/${mine}`)), 'primary big'),
-        button('Done', answer('answer'), 'big'),
-        h('div', { class: 'row' }, button('Snooze 10 min', answer('snooze'), 'plain'), button('In a meeting 1 h', answer('meeting'), 'plain'))));
+        icon('eyes', 56), h('h2', null, 'Get up from the computer'),
+        h('p', null, 'Eye exercises first, then one minute of movement.'),
+        button('Start the eye exercises', answer('answer', () => go(`#/eyes/${mine}`)), 'primary big'),
+        button('Only the movement', answer('answer', () => go(`#/do/break/${mine}`)), 'big'),
+        h('div', { class: 'row' }, button('I did it', answer('answer', () => store.put(dateKey(new Date()), `eyes-${Date.now()}`, { n: 0 })), 'plain'), button('Snooze 10 min', answer('snooze'), 'plain'), button('In a meeting 1 h', answer('meeting'), 'plain'))));
     document.body.append(overlay);
-    count = setInterval(() => {
-      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-      num.textContent = String(left);
-      if (!left) { clearInterval(count); beep(); }
-    }, 250);
+    overlay.querySelector('button').focus();
   }
 
   const nudge = createNudge({
     every: () => settings().deskEvery,
     eyes: () => settings().eyeAlerts,
+    keep: (state) => write(KEY, JSON.stringify(state)),
     onWarn: () => toast('Break in 30 seconds'),
     onDue: breakCard,
     onEye: () => { beep(520, 0.3); toast('Look 6 metres away for 20 seconds'); notify('Rest your eyes', 'Look 6 metres away for 20 seconds.'); },
     onChange: changed,
   });
 
+  // With two windows open only the first one reminds.
+  function begin(state) {
+    if (!navigator.locks) { nudge.start(state); return; }
+    navigator.locks.request(KEY, { ifAvailable: true }, (lock) => {
+      elsewhere = !lock;
+      if (!lock) { changed(); return undefined; }
+      nudge.start(state);
+      return new Promise(() => {}); // held until this window closes
+    });
+  }
+  let begun = false;
+  const start = (state) => { if (begun && !elsewhere) nudge.start(state); else { begun = true; begin(state); } };
+
   return {
     back: () => nudge.back(),
+    auto() {
+      const was = saved();
+      if (isComputer() && was?.mode !== 'off' && settings().setupDone) start(was);
+    },
     panel() {
-      const { mode, at } = nudge.state;
-      const text = {
-        off: 'A break reminder while you work.', running: `Next break at ${hhmm(new Date(at))}`, paused: 'Paused',
-        meeting: `In a meeting until ${hhmm(new Date(at))}`, silent: 'Quiet until you are back',
+      const { mode, at } = nudge.state, done = ofKind(store.state, dateKey(new Date()), 'eyes-').length;
+      const now = button('Eye exercises now', () => go(`#/eyes/${turn++}`));
+      if (!isComputer()) {
+        return h('section', { class: 'desk' }, h('h2', { class: 'with-icon' }, icon('desk'), 'Computer breaks'),
+          h('p', null, 'Open Daily Coach on your computer: it reminds you there. For alerts on this phone, add the breaks to your calendar.'),
+          h('div', { class: 'row wrap' }, now, button('Calendar reminders', () => go('#/settings'))));
+      }
+      const text = elsewhere ? 'Running in another window.' : {
+        off: 'Off on this computer.', running: `Next: ${hhmm(new Date(at))}, get up and do the eye exercises.`, paused: 'Paused',
+        meeting: `In a meeting until ${hhmm(new Date(at))}`,
       }[mode];
       const act = (event) => () => { close(); nudge.send(event); };
-      return h('section', { class: 'block' }, h('h2', null, 'Desk mode'),
+      const alerts = window.Notification?.permission;
+      return h('section', { class: 'desk' }, h('h2', { class: 'with-icon' }, icon('desk'), 'Computer breaks'),
         h('p', { role: 'status' }, text),
-        h('div', { class: 'row wrap' }, mode === 'off'
-          ? button('Turn on', () => { unlock(); nudge.start(); })
+        elsewhere || mode === 'off' || alerts !== 'default' ? null : h('div', null, h('p', { class: 'warn' }, 'Alerts are not allowed yet, so you would only hear a sound.'),
+          button('Allow alerts', () => Notification.requestPermission().then(() => changed()), 'primary')),
+        alerts === 'denied' && mode !== 'off' ? h('p', { class: 'warn' }, 'The browser blocks alerts from this page. Allow them in the browser settings for this site.') : null,
+        h('div', { class: 'row wrap' }, now, ...(elsewhere ? [] : mode === 'off'
+          ? [button('Turn on', () => { start(); if (alerts === 'default') Notification.requestPermission().then(() => changed()); }, 'primary')]
           : [mode === 'paused' ? button('Resume', act('resume')) : button('Pause', act('pause')),
-            button('Snooze 10 min', act('snooze')), button('In a meeting 1 h', act('meeting')), button('Turn off', act('stop'), 'plain')]),
-        h('p', { class: 'quiet' }, 'Works only while this app stays open on a computer.'));
+            button('In a meeting 1 h', act('meeting')), button('Turn off', act('stop'), 'plain')])),
+        h('p', { class: 'quiet' }, `${done ? `Eye exercises today: ${done}. ` : ''}Keep this app open, it may stay behind other windows.`));
     },
   };
 }

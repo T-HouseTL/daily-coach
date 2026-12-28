@@ -13,6 +13,7 @@ import { moves } from './screens/moves.js';
 import { plan } from './screens/plan.js';
 import { quit } from './screens/quit.js';
 import { body } from './screens/body.js';
+import { eyes } from './screens/eyes.js';
 import { food } from './screens/food.js';
 import { progress } from './screens/progress.js';
 import { weight } from './screens/weight.js';
@@ -31,7 +32,7 @@ const sync = createSync(store, storage);
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 // live screens redraw when data changes; the others run their own timers
-const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], body: [body, true], food: [food, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
+const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], body: [body, true], food: [food, false], eyes: [eyes, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
 let cleanup = null;
 
 const ctx = {
@@ -42,7 +43,7 @@ const ctx = {
   write: (k, v) => { try { storage.setItem(k, v); } catch { /* the backup file itself was still made */ } },
 };
 const route = () => location.hash.replace(/^#\/?/, '').split('/');
-ctx.desk = createDesk({ store, go: ctx.go, changed: () => refresh() });
+ctx.desk = createDesk({ store, go: ctx.go, changed: () => refresh(), read: ctx.read, write: ctx.write });
 
 function render(keepPlace = false) {
   const [name, ...params] = route();
@@ -69,7 +70,7 @@ function refresh() {
   if (live && !main.contains(document.activeElement?.closest('input[type="number"], input[type="time"], input[type="datetime-local"], select'))) render(true);
 }
 
-nav.append(...[['', 'today', 'Today'], ['breathe', 'breathe', 'Breathe'], ['fast', 'fast', 'Fast'], ['moves', 'moves', 'Moves'], ['progress', 'progress', 'Progress']]
+nav.append(...[['', 'today', 'Home'], ['breathe', 'breathe', 'Breathe'], ['fast', 'fast', 'Fast'], ['moves', 'moves', 'Moves'], ['progress', 'progress', 'Progress']]
   .map(([r, i, label]) => h('a', { href: `#/${r}`, 'data-route': r }, icon(i), h('span', null, label))));
 document.getElementById('gear').append(icon('settings'), h('span', null, 'Settings'));
 
@@ -94,6 +95,7 @@ store.onChange(({ local }) => {
 sync.onStatus(() => { if (route()[0] === 'settings') render(true); else refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.overlay')) refresh(); }, 30000);
 
+ctx.desk.auto();
 render();
 keepStorage();
 sync.run();
