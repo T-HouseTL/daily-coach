@@ -1,6 +1,6 @@
 // The look, chosen per device: dark, white, pink, or the same as the phone. Runs before the first paint, so nothing flashes.
 (() => {
-  const GROUND = { dark: '#242428', white: '#FFFFFF', pink: '#311D28' };
+  const GROUND = { dark: '#060510', white: '#FFFFFF', pink: '#311D28' };
   const KEY = 'daily-coach-look', light = matchMedia('(prefers-color-scheme: light)');
   const read = () => { try { return localStorage.getItem(KEY) || 'dark'; } catch { return 'dark'; } };
   const show = () => {

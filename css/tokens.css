@@ -1,40 +1,49 @@
-/* Hallmark · theme: custom · genre: modern-minimal · style: graphite (by request) · shape: app screen · posture: restrained · nav: tab bar and left rail · footer: none · hero: settled */
-/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 · weakest: S, a plain tool screen; the moving picture carries it, so the chrome stays quiet */
+/* Hallmark · theme: Lumen (dealt, night) · genre: atmospheric · shape: app screen · posture: restrained · nav: tab bar and left rail · signature: the day as one arc · states: empty, due, done */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: V, many quiet panels; the arc and one photograph carry Home */
+@font-face { font-family: "Geist"; font-weight: 400; font-display: swap; src: url("../vendor/geist/geist-400.woff") format("woff"); }
+@font-face { font-family: "Geist"; font-weight: 500; font-display: swap; src: url("../vendor/geist/geist-500.woff") format("woff"); }
+@font-face { font-family: "Geist"; font-weight: 600; font-display: swap; src: url("../vendor/geist/geist-600.woff") format("woff"); }
 :root {
   color-scheme: dark;
-  --ground: #242428;
-  --panel: #2D2D31;
-  --raised: #36363C;
-  --field: #3E3E45;
-  --line: #4C4C55;
-  --stage: #54545B;
-  --text: #EFEFF0;
-  --text-quiet: #B3B3B5;
-  --text-off: #818183;
-  --accent: #00AE42;
-  --accent-dark: #1B8844;
-  --on-accent: #242428;
-  --warning: #FF6F00;
-  --error: #E14747;
+  --ground: #060510;
+  --panel: #0D0B19;
+  --raised: #161324;
+  --field: #262436;
+  --line: #3D3951;
+  --stage: #4C4B5D;
+  --text: #F3F0F8;
+  --text-quiet: #A5A2B4;
+  --text-off: #7B7889;
+  --accent: #FFA54B;
+  --accent-dark: #CF7B26;
+  --on-accent: #090714;
+  --warning: #F3798B;
+  --error: #F36358;
   --scrim: rgb(20 20 24 / 0.8);
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --display: "Instrument Serif", ui-serif, "New York", Georgia, serif;
   --t-13: 0.8125rem;
   --t-15: 0.9375rem;
   --t-17: 1.0625rem;
   --t-20: 1.25rem;
   --t-24: 1.5rem;
-  --t-huge: clamp(4rem, 18vw, 7rem);
+  --t-30: 1.875rem;
+  --t-40: 2.5rem;
+  --t-huge: clamp(5rem, 26vw, 8.5rem);
   --s-1: 0.25rem;
   --s-2: 0.5rem;
   --s-3: 0.75rem;
   --s-4: 1rem;
   --s-5: 1.5rem;
   --s-6: 2rem;
-  --radius: 12px;
+  --radius: 10px;
+  --radius-pill: 1.75rem;
   --tap: 44px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 :root[data-look="white"] {
+  --accent-night: #5BD38A;
+  --text-quiet-night: #55585A;
   color-scheme: light;
   --ground: #FFFFFF;
   --panel: #F1F3F2;

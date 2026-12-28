@@ -4,11 +4,14 @@ import { settingsOf, statusOf, dayRecord, waterLastHour, latestTest, allDays } f
 import { tiles, chosen, moved, week, TILES } from '../tiles.js';
 import { lastBackup, saveBackup } from '../backup.js';
 import { longState } from '../longfast.js';
+import { dayArc, drawArc } from '../arc.js';
+import { weekChart } from './weekchart.js';
 
 let dayOpen = false;
 let moreOpen = false;
 let tilesOpen = false;
 const ICON = { breath: 'breathe' };
+const STILL = { pushups: 'pushup', breathe: 'bellyBreath', kegel: 'kegel', lymph: 'lymphNeck', stretch: 'hipFlexor' };
 const iconFor = (i) => ({ morning: 'pushups', evening: 'pushups', calisthenics: 'pushups', weigh: 'weight', lymph: 'lymph', breathe: 'breathe', walk: 'walk', dance: 'dance', ground: 'ground', flow: 'flow', stretch: 'stretch',
   water: 'water', firstmeal: 'meal', lastmeal: 'meal', eatclose: 'fast' }[i.id] || (/^kegel/.test(i.id) ? 'kegel' : 'done'));
 
@@ -40,13 +43,22 @@ export function today(root, ctx) {
   };
   const label = (item) => (isSession(item) ? 'Start' : item.kind === 'weigh' ? 'Type my weight' : item.kind === 'water' ? 'I drank it' : 'Done');
 
-  const nowCard = due.current
-    ? h('section', { class: 'now' }, icon(iconFor(due.current), 44),
+  const nextUp = due.current
+    ? h('div', { class: 'hero-next' },
       h('p', { class: 'quiet' }, due.due ? `Now, since ${due.current.time}` : `Next, at ${due.current.time}`),
       h('h2', null, due.current.title),
       h('p', { class: 'quiet' }, `About ${due.current.minutes} min`),
       button(label(due.current), () => start(due.current), 'primary big'))
-    : h('section', { class: 'now' }, icon('sleep', 44), h('h2', null, 'Nothing left for today'), h('p', { class: 'quiet' }, 'Tomorrow starts with water.'));
+    : h('div', { class: 'hero-next' }, h('h2', null, 'Nothing left for today'), h('p', { class: 'quiet' }, 'Tomorrow starts with water.'));
+
+  const today7 = week(st, day).at(-1);
+  const arc = dayArc(items, status, toMin(hhmm(now)));
+  const hero = h('section', { class: 'hero' },
+    h('img', { class: 'hero-photo', src: `./assets/still/${STILL[due.current && iconFor(due.current)] || 'march'}-${set.figure === 'woman' ? 'woman' : 'man'}.jpg`, alt: '' }),
+    h('div', { class: 'hero-day' }, drawArc(arc, `Your day until now. ${arc.dots.filter((d) => d.done).length} of ${arc.dots.length} times in the plan are done.`),
+      h('div', { class: 'hero-count' }, h('span', null, today7.of ? `${today7.done} of ${today7.of}` : 'Day 1'),
+        h('h1', null, `${today7.of ? 'habits done, ' : ''}${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`))),
+    nextUp);
 
   const next = due.next.length
     ? h('ul', { class: 'rows' }, due.next.map((i) => h('li', null, h('span', { class: 'time' }, i.time), icon(iconFor(i), 22), h('span', { class: 'grow' }, i.title))))
@@ -78,13 +90,7 @@ export function today(root, ctx) {
       mine.indexOf(id) > 0 ? h('button', { type: 'button', class: 'plain', 'aria-label': `Move ${TILES[id]} up`, onclick: () => pick(moved(mine, id)) }, 'Move up') : null))),
     set.tiles ? button('Back to the default view', () => pick(null)) : null);
 
-  const days = week(st, day), nowDay = days.at(-1);
-  const chart = h('section', null, h('h2', { class: 'with-icon' }, icon('week'), 'Last 7 days'),
-    h('ol', { class: 'week' }, days.map((d) => {
-      const name = new Date(`${d.day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' });
-      return h('li', { 'aria-label': `${name}: ${d.of ? `${d.done} of ${d.of} habits done` : 'nothing planned'}` },
-        h('span', { class: 'col' }, h('span', { style: `transform: scaleY(${d.of ? (d.done / d.of).toFixed(3) : 0})` })), h('span', { class: 'quiet' }, d.of ? `${d.done}/${d.of}` : '0'), h('span', { class: 'quiet' }, name));
-    })), h('a', { class: 'more-link', href: '#/progress' }, 'All habits and goals'));
+  const chart = h('section', null, h('h2', { class: 'with-icon' }, icon('week'), 'Last 7 days'), weekChart(st, day), h('a', { class: 'more-link', href: '#/progress' }, 'All habits and goals'));
 
   const easy = long?.phase === 'running' ? h('p', { class: 'note' }, 'Long fast: half the push-ups, no calisthenics, keep the rest easy. If you feel faint, lie down and end the fast.') : null;
   const tooMuch = waterLastHour(st, day, Date.now()) > 1000
@@ -132,11 +138,8 @@ export function today(root, ctx) {
       h('p', null, 'Tap the page button beside the address, then Share, then Add to Home Screen. If you do not see it, tap View More first. The Home Screen app keeps its own data, so set it up there.')) : null;
 
   root.append(
-    safari || '',
     store.lastError ? h('p', { class: 'warn', role: 'alert' }, store.lastError) : '',
-    h('div', null, h('h1', null, now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
-      h('p', { class: 'quiet' }, nowDay.of ? `${nowDay.done} of ${nowDay.of} habits done today` : 'Your first day starts now')),
-    h('div', { class: 'cols' }, h('div', null, nowCard, next || '', missedLine || ''), h('div', null, ctx.desk.panel(), easy || '', tooMuch || '')),
+    h('div', { class: 'cols' }, h('div', null, hero, next || '', missedLine || ''), h('div', null, safari || '', ctx.desk.panel(), easy || '', tooMuch || '')),
     h('div', { class: 'strip' }, tiles(st, now).map(tile)), change,
     h('div', { class: 'cols' },
       h('div', null, whole, h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), more),

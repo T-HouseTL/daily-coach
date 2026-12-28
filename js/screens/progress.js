@@ -4,6 +4,7 @@ import { settingsOf, testHistory, breathMedian, breathResults, allDays, entry } 
 import { habitTable, goals } from '../habits.js';
 import { PERIODS, review } from '../periods.js';
 import { trend } from './trend.js';
+import { weekChart } from './weekchart.js';
 
 const short = (day) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -51,7 +52,7 @@ function weekTable(st, day) {
       h('tbody', null, t.rows.map((r) => h('tr', null,
         h('th', { scope: 'row' }, r.name, r.month === null ? null : h('small', null, `30 days: ${r.month}%`)),
         r.cells.map((c, i) => cell(c, t.days[i])), h('td', { class: 'sum' }, `${r.week.done}/${r.week.of}`))))),
-    h('p', { class: 'quiet' }, 'Green is done. A number is how far you got. An empty box is not done, a dashed box is still open, a blank was not planned.'),
+    h('p', { class: 'quiet' }, 'A filled box is done. A number is how far you got. An empty box is not done, a dashed box is still open, a blank was not planned.'),
   ];
 }
 
@@ -80,6 +81,7 @@ export function progress(root, ctx) {
   const st = ctx.store.state;
   const day = dateKey(new Date());
   root.append(h('h1', null, 'Progress'));
+  if (allDays(st).length) root.append(section('Your week', weekChart(st, day)));
   root.append(section('Goals', goalsTable(st, day)));
   const box = section('Habits and numbers');
   const draw = () => box.replaceChildren(box.firstChild, ...(allDays(st).length ? periodBlock(ctx, day, draw) : [h('p', null, 'Nothing recorded yet. Finish something on Today and it shows here.')]));

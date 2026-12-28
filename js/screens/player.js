@@ -88,12 +88,13 @@ export function player(root, ctx, [id, turn]) {
     show();
     if (!still()) demo.play();
     const num = h('span', { class: 'huge' }, x.mode === 'time' ? clock(x.secs) : '0');
+    const share = h('span', { style: 'transform: scaleX(0)' });
     const goal = x.mode === 'time' ? 'seconds left, tap when you stop' : `of ${x.reps}, tap when done`;
     panel.replaceChildren(
       h('p', { class: 'quiet' }, [x.label, x.side].filter(Boolean).join(', ')),
       h('h2', null, m.name),
       h('button', { type: 'button', class: 'done-area', onclick: () => finishSet(false), 'aria-label': 'Done' },
-        num, h('span', { class: 'quiet' }, goal), h('span', { class: 'done-word' }, 'Done')),
+        num, h('span', { class: 'quiet' }, goal), h('span', { class: 'bar', 'aria-hidden': 'true' }, share), h('span', { class: 'done-word' }, 'Done')),
       h('div', { class: 'row' },
         button('It hurts', pain),
         button('Skip set', () => { skipped += 1; advance(x); }, 'plain'),
@@ -103,6 +104,7 @@ export function player(root, ctx, [id, turn]) {
         }, 'plain') : null),
       h('p', { class: 'mistake' }, m.cues[0]));
     tick.num = num;
+    tick.bar = (v) => { share.style.transform = `scaleX(${Math.min(1, Math.max(0, v)).toFixed(3)})`; };
     say(x.side ? `${m.name}, ${x.side}` : m.name);
   }
 
@@ -114,6 +116,7 @@ export function player(root, ctx, [id, turn]) {
       if (x.mode === 'time') {
         const left = Math.ceil((endAt - now) / 1000);
         tick.num.textContent = clock(left);
+        tick.bar(1 - left / x.secs);
         if (left !== said) {
           said = left;
           if (left === 10 && x.secs > 20) say('Ten seconds');
@@ -123,6 +126,7 @@ export function player(root, ctx, [id, turn]) {
       } else {
         const n = Math.min(x.reps, Math.floor((now - startAt) / (tempoOf(x) * 1000)) + 1);
         tick.num.textContent = String(n);
+        tick.bar(n / x.reps);
         if (n !== said) { said = n; say(n); buzz(30); }
       }
     } else if (phase === 'rest') {

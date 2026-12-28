@@ -1,10 +1,9 @@
 import { h, button, clock, field, keepAwake, check } from '../ui.js';
 import { dateKey, mondayOf, breathPlan, healthFlags } from '../core.js';
 import { settingsOf, breathForPlan } from '../data.js';
+import { MINUTES, techniques, inWords, cyclesFor, phaseAt, fullAfter } from '../breathing.js';
 import { signal, say, hush, beep } from '../sound.js';
 import { TONES, HZ, toneSpec, startTone, stopTone, toneOn, toneVolume, toneBreath } from '../tones.js';
-
-const SLOW_MS = 5 * 60000;
 
 export function breathe(root, ctx) {
   const { store } = ctx;
@@ -23,6 +22,7 @@ export function breathe(root, ctx) {
 
   const view = h('div', { class: 'breathe' });
   let session = false;
+  const voiceOn = () => settingsOf(store.state).voice;
   root.append(h('h1', null, 'Breathe'), view, tonePanel());
   let timer = null, release = null, round = 0;
   const held = [];
@@ -74,40 +74,100 @@ export function breathe(root, ctx) {
   };
   const end = () => { session = false; stopTone(3); tonePanel.label(); };
 
+  const list = () => techniques(settingsOf(store.state).breathOwn, noHold);
+  const wantsHolds = () => !noHold && (settingsOf(store.state).breathHolds ?? results.length > 0);
+
   function intro() {
-    show(h('p', null, 'Five minutes of slow breathing, then short holds after a normal breath out.'),
-      noHold ? h('p', { class: 'note' }, 'Breath holds are off because of your health answers. Slow breathing stays. Ask your doctor.') : null,
-      button('Start slow breathing', slow, 'primary big'),
-      noHold ? null : button('Go straight to the holds', safety, 'plain'));
+    const all = list();
+    const now = settingsOf(store.state);
+    const id = all[now.breathTech] ? now.breathTech : 'calm';
+    const t = all[id];
+    const mins = MINUTES.includes(now.breathMins?.[id]) ? now.breathMins[id] : t.mins;
+    const press = (on, attrs, ...kids) => h('button', { type: 'button', 'aria-pressed': String(on), ...attrs }, ...kids);
+    show(
+      h('div', { class: 'picks', role: 'group', 'aria-label': 'Technique' }, Object.entries(all).map(([key, x]) => press(key === id, { class: 'pick', onclick: () => { store.set('breathTech', key); intro(); } },
+        h('span', { class: 'pick-name' }, x.name), h('span', { class: 'quiet' }, inWords(x))))),
+      h('p', null, t.why),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Minutes' }, MINUTES.map((m) => press(m === mins, { onclick: () => { store.set('breathMins', { ...now.breathMins, [id]: m }); intro(); } }, `${m} min`))),
+      button('Start breathing', () => guided(t, mins), 'primary big'),
+      t.own ? button('Delete this pattern', () => { store.set('breathOwn', now.breathOwn.filter((o) => o.id !== id)); store.set('breathTech', 'calm'); intro(); }, 'plain') : null,
+      ownForm(now.breathOwn),
+      noHold ? h('p', { class: 'note' }, 'Patterns with a hold are off because of your health answers. Ask your doctor.') : h('section', { class: 'holds' },
+        h('h2', null, 'Long holds'), h('p', { class: 'quiet' }, 'A separate training: short holds after a normal breath out, a little longer each week.'),
+        check('Do the holds after my breathing', wantsHolds(), (on) => store.set('breathHolds', on)),
+        button('Start the holds', safety)));
   }
 
-  function slow() {
+  function ownForm(own) {
+    const name = h('input', { type: 'text', maxlength: 30, placeholder: 'My pattern' });
+    const parts = [['In', 3, 10, 4], ['Hold', 0, 10, 0], ['Out', 3, 15, 6], ['Hold after out', 0, 10, 0]];
+    const picks = parts.map(([label, from, to, start]) => {
+      const box = h('select', null, Array.from({ length: to - from + 1 }, (_, i) => h('option', { value: from + i }, from + i ? `${from + i} s` : 'None')));
+      box.value = start;
+      return { label, box };
+    });
+    const shown = noHold ? picks.filter((x) => !x.label.startsWith('Hold')) : picks;
+    if (own.length >= 8) return h('p', { class: 'quiet' }, 'You have eight patterns of your own. Delete one to make another.');
+    return h('details', { class: 'more' }, h('summary', null, 'Make your own pattern'), field('Name', name),
+      h('div', { class: 'four' }, shown.map((x) => field(x.label, x.box))),
+      button('Save pattern', () => {
+        const id = `own-${Date.now()}`;
+        store.set('breathOwn', [...own, { id, name: name.value.trim(), secs: picks.map((x) => Number(x.box.value)) }]);
+        store.set('breathTech', id);
+        intro();
+      }));
+  }
+
+  // The circle grows and shrinks with the breath; the number counts the seconds of this step.
+  function guided(t, mins) {
     awake();
     begin();
-    const until = Date.now() + SLOW_MS;
-    const phase = h('p', { class: 'huge', 'aria-live': 'polite' }, 'In');
-    const left = h('p', { class: 'quiet' }, '5:00 left');
-    const begun = Date.now();
-    let last = '';
-    show(h('div', { class: 'circle', 'aria-hidden': 'true' }, h('div', { class: 'circle-fill' })), phase, left,
-      button(noHold ? 'Finish' : 'Go to the holds', () => { stop(); hush(); finishSlow(); }, 'big'));
+    const cycles = cyclesFor(t, mins);
+    const fill = h('div', { class: 'breath-fill' });
+    const word = h('p', { class: 'breath-word', 'aria-live': voiceOn() ? 'off' : 'polite' }, 'Get ready');
+    const num = h('p', { class: 'huge', 'aria-hidden': 'true' }, '3');
+    const bar = h('span', { style: 'transform: scaleX(0)' });
+    const left = h('p', { class: 'quiet' }, inWords(t));
+    let from = Date.now() + 3000, pausedAt = 0, last = '';
+    const grow = (size, secs) => { fill.style.transitionDuration = `${secs}s`; fill.style.transform = `scale(${size})`; };
+    const pause = button('Pause', () => {
+      if (pausedAt) { from += Date.now() - pausedAt; pausedAt = 0; last = ''; } else { pausedAt = Date.now(); hush(); fill.style.transform = getComputedStyle(fill).transform; fill.style.transitionDuration = '0s'; }
+      pause.textContent = pausedAt ? 'Go on' : 'Pause';
+    });
+    show(h('h2', null, t.name), h('div', { class: 'breath-stage' }, fill, h('div', { class: 'breath-text' }, word, num)),
+      h('div', { class: 'bar', 'aria-hidden': 'true' }, bar), left,
+      h('div', { class: 'row' }, pause, button('Finish', () => finishBreathing(Date.now() - from > 60000))));
     timer = setInterval(() => {
-      const t = (Date.now() - begun) % 10000;
-      const word = t < 4000 ? 'In' : 'Out';
-      if (word !== last) { last = word; phase.textContent = word; say(word); toneBreath(word); }
-      left.textContent = `${clock((until - Date.now()) / 1000)} left`;
-      if (Date.now() >= until) { stop(); hush(); signal(); finishSlow(); }
-    }, 200);
+      if (pausedAt) return;
+      const secs = (Date.now() - from) / 1000;
+      if (secs < 0) { num.textContent = String(Math.ceil(-secs)); return; }
+      const p = phaseAt(t, cycles, secs);
+      if (p.done) { hush(); signal(); finishBreathing(true); return; }
+      num.textContent = String(p.left);
+      bar.style.transform = `scaleX(${(secs / p.total).toFixed(4)})`;
+      left.textContent = `Breath ${p.round + 1} of ${cycles}, ${clock(p.totalLeft)} left`;
+      const key = `${p.round}-${p.i}`;
+      if (key !== last) {
+        last = key;
+        word.textContent = p.word;
+        grow(fullAfter(t, p.i), p.long * (1 - p.share));
+        say(p.word);
+        toneBreath(p.word === 'A little more' ? 'In' : p.word);
+      }
+    }, 100);
   }
 
-  function finishSlow() {
+  function finishBreathing(counts) {
+    stop();
+    hush();
     toneBreath('');
-    if (!noHold) { safety(); return; }
+    if (counts && wantsHolds()) { store.put(day, 'item-breathe', { status: 'done' }); safety(); return; }
     end();
     release?.();
     release = null;
+    if (!counts) { intro(); return; }
     const ok = store.put(day, 'item-breathe', { status: 'done' });
-    show(h('h2', null, ok ? 'Saved' : 'Not saved'), ok ? null : h('p', { class: 'warn' }, store.lastError), h('a', { href: '#/' }, 'Back to today'));
+    show(h('h2', null, ok ? 'Done for today' : 'Not saved'), ok ? null : h('p', { class: 'warn' }, store.lastError), button('Breathe again', intro), h('a', { href: '#/' }, 'Back to today'));
   }
 
   function safety() {

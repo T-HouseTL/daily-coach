@@ -46,7 +46,7 @@ export function settings(root, ctx) {
 
   root.append(section('Look',
     field('Background', h('select', { onchange: (e) => { if (!window.look.set(e.target.value)) toast('This browser will not keep the choice.'); } },
-      [['dark', 'Dark'], ['white', 'White'], ['pink', 'Pink'], ['phone', 'Same as my phone or computer']].map(([v, l]) => h('option', { value: v, selected: window.look.read() === v }, l))),
+      [['dark', 'Night'], ['white', 'White'], ['pink', 'Pink'], ['phone', 'Same as my phone or computer']].map(([v, l]) => h('option', { value: v, selected: window.look.read() === v }, l))),
     'Each phone and computer keeps its own choice.')));
 
   root.append(section('Times',
@@ -119,6 +119,9 @@ export function settings(root, ctx) {
       source('Short walks every 30 minutes help blood sugar (11 people).', 'https://pubmed.ncbi.nlm.nih.gov/36728338/'),
       source('Seated heel lifts raise muscle metabolism. Not proven for fat loss.', 'https://pubmed.ncbi.nlm.nih.gov/36034224/'),
       source('Looking far eases eye strain while you do it. Eye exercises are not shown to improve eyesight.', 'https://pubmed.ncbi.nlm.nih.gov/35963776/'),
+      source('Six breaths a minute steadied the heart rhythm more than box or 4, 7, 8 breathing. Mood and blood pressure did not change much (84 students).', 'https://pubmed.ncbi.nlm.nih.gov/39864026/'),
+      source('Five minutes a day with a double breath in and a long breath out lifted the mood more than meditation did (one study).', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9873947/'),
+      source('Breath holds are a skill. We found no study showing that they raise testosterone. In men with sleep apnoea, where breathing stops at night, severe cases go with lower testosterone.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8350060/'),
       source('A 90 second hold after breathing out is far past the usual 40 seconds. Blackout can come without warning.'),
       source('Lymph strokes move fluid, not fat.'))));
 }

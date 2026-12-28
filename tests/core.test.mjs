@@ -596,3 +596,25 @@ test('dashboard: eight default tiles with data on day one, choice and order kept
   const { ICONS } = await import('../js/icons.js');
   for (const id of Object.keys(t.TILES)) assert.ok(ICONS[id === 'breath' ? 'breathe' : id], id);
 });
+
+test('breathing patterns: every step in order, whole breaths only, holds left out when they are not safe', async () => {
+  const b = await import('../js/breathing.js');
+  const box = b.TECHNIQUES.box;
+  assert.equal(b.cyclesFor(box, 4), 15);
+  assert.deepEqual([0, 3.9, 4, 8, 12, 15.9, 16].map((s) => { const p = b.phaseAt(box, 15, s); return [p.round, p.word, p.left]; }),
+    [[0, 'In', 4], [0, 'In', 1], [0, 'Hold', 4], [0, 'Out', 4], [0, 'Hold', 4], [0, 'Hold', 1], [1, 'In', 4]]);
+  assert.equal(b.phaseAt(box, 15, 240).done, true);
+  assert.deepEqual(box.steps.map((_, i) => b.fullAfter(box, i)), [1, 1, 0.45, 0.45]);
+  assert.deepEqual(b.TECHNIQUES.sigh.steps.map((_, i) => b.fullAfter(b.TECHNIQUES.sigh, i)), [0.85, 1, 0.45]);
+  const own = [{ id: 'own-1', name: ' Mine ', secs: [1, 0, 99, 0] }, { id: 'own-2', name: '', secs: [4, 4, 4, 0] }];
+  assert.equal(b.inWords(b.techniques(own)['own-1']), 'In 3, out 15');
+  assert.deepEqual(Object.keys(b.techniques(own, true)), ['calm', 'even', 'long', 'sigh', 'own-1']);
+});
+
+test('the day arc: share of the day, one dot a time, done only when all items at that time are done', async () => {
+  const { dayArc } = await import('../js/arc.js');
+  const items = [{ id: 'a', time: '08:00' }, { id: 'b', time: '08:00' }, { id: 'c', time: '18:00' }];
+  assert.deepEqual(dayArc(items, { a: 'done' }, 13 * 60), { share: 0.5, dots: [{ x: 0, done: false }, { x: 1, done: true }].map((d) => ({ ...d, done: false })) });
+  assert.equal(dayArc(items, { a: 'done', b: 'done' }, 23 * 60).dots[0].done, true);
+  assert.deepEqual(dayArc([], {}, 5), { share: 0, dots: [] });
+});
