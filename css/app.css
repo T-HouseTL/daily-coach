@@ -64,6 +64,7 @@ small { display: block; }
 .warn:empty { display: none; }
 .note { background: var(--panel); border-radius: var(--radius); padding: var(--s-3); }
 .note h2 { margin-bottom: var(--s-2); }
+.desk .warn { margin-bottom: var(--s-2); }
 .row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .wrap { flex-wrap: wrap; }
 .grow { flex: 1; min-width: 0; }
@@ -181,16 +182,49 @@ summary { min-height: var(--tap); padding-block: var(--s-3); cursor: pointer; }
 .toast { bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 28rem; margin-inline: auto; }
 .update { top: calc(var(--s-2) + env(safe-area-inset-top)); max-width: 28rem; margin-inline: auto; }
 
+/* Small tablets and the inner screen of a foldable phone, held upright */
+@media (min-width: 600px) {
+  main { padding-inline: var(--s-5); }
+  .strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+  .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 600px) and (orientation: landscape) {
+  .player { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .player h1 { grid-column: 1 / -1; }
+  .figure { height: min(60vh, 32rem); }
+}
+@media (min-width: 600px) and (orientation: portrait) { .figure { height: min(50vh, 32rem); } }
+
 @media (min-width: 900px) {
   body { padding: 0 0 0 7rem; }
   nav { inset: 0 auto 0 0; width: 7rem; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--s-2); padding-top: var(--s-5); }
   .cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .player { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   .player h1 { grid-column: 1 / -1; }
   .figure { height: min(70vh, 38rem); }
   main > .block, main > .now, main > .note, main > h1 + p { max-width: 44rem; }
   .toast { bottom: var(--s-5); }
+}
+
+/* A phone on its side: the picture and the count beside each other, the menu flat */
+@media (orientation: landscape) and (max-height: 500px) {
+  nav a { flex-direction: row; gap: var(--s-2); min-height: var(--tap); }
+  .figure { height: 58vh; }
+  :root { --t-huge: clamp(3rem, 18vh, 5rem); }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 900px) { nav { overflow-y: auto; padding-top: var(--s-2); gap: 0; } nav a { flex-direction: column; } }
+
+/* Two screens side by side: nothing lies under the hinge */
+@media (horizontal-viewport-segments: 2) {
+  body { padding-left: 0; }
+  main { max-width: none; }
+  nav { inset: auto 0 0 0; width: auto; display: grid; padding-top: var(--s-1); }
+  .cols, .player { column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 2 * var(--s-5)); grid-template-columns: calc(env(viewport-segment-right 0 0) - 2 * var(--s-5)) minmax(0, 1fr); }
+}
+/* Folded like a small laptop: the picture stands on the upper half, the count and the buttons lie on the lower */
+@media (vertical-viewport-segments: 2) {
+  .player { grid-template-columns: minmax(0, 1fr); }
+  .figure { height: calc(env(viewport-segment-bottom 0 0) - 8rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {
