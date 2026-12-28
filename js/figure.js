@@ -228,6 +228,7 @@ function props(list) {
   for (const p of list || []) {
     if (p === 'mat') box(0.86, 0.012, 2.2, 0, -0.006, 0, 0x3a3a42);
     if (p === 'chair') { box(0.46, 0.045, 0.46, 0, 0.405, -0.02); box(0.46, 0.5, 0.04, 0, 0.74, -0.27); for (const [x, z] of [[-.2, -.22], [.2, -.22], [-.2, .18], [.2, .18]]) box(0.035, 0.385, 0.035, x, 0.19, z); }
+    if (p === 'stool') { box(0.42, 0.045, 0.36, 0, 0.4, 0.55); for (const [x, z] of [[-.18, .4], [.18, .4], [-.18, .7], [.18, .7]]) box(0.035, 0.38, 0.035, x, 0.19, z); }
     if (p === 'desk') { box(1.3, 0.04, 0.6, 0, 0.70, 0.62); for (const x of [-.6, .6]) box(0.05, 0.68, 0.5, x, 0.34, 0.62); }
     if (p === 'wall') box(1.8, 1.5, 0.05, 0, 0.75, 0.30, 0x3e3e45);
   }
@@ -291,9 +292,10 @@ export class Trainer {
   draw() {
     const m = this.move; if (!m || !this.body) return;
     const n = Math.floor(this.time / m.dur), u = this.time / m.dur - n;
-    let k = m.keys; if (m.alt ? n % 2 : this.flip) k = m.keysR ||= m.keys.map(([t, p]) => [t, mirror(p)]);
+    let k = m.keys; if (m.alt ? n % 2 : this.flip) k = m.keysR ||= m.keys.map(([t, p, go]) => [t, mirror(p), go]);
     let i = 0; while (i < k.length - 2 && u >= k[i + 1][0]) i++;
-    let t = (u - k[i][0]) / (k[i + 1][0] - k[i][0]); t = t * t * (3 - 2 * t);
+    let t = (u - k[i][0]) / (k[i + 1][0] - k[i][0]); const go = [k[i][2], k[i + 1][2]]; // swing through a key, or stop softly on it
+    t = go[0] ? (go[1] ? t : 1 - (1 - t) ** 2) : go[1] ? t * t : t * t * (3 - 2 * t);
     const g = this.body.pose(k[i][1], k[i + 1][1], t);
     if (g) { this.glow.position.copy(g.at); this.glow.scale.setScalar(g.r); this.glow.material.opacity = g.o; } else this.glow.material.opacity = 0;
     this.r.render(this.scene, this.cam);

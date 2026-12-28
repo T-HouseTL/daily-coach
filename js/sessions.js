@@ -56,7 +56,17 @@ function kegels(state, day) {
   return [1, 2, 3].map((i) => step('kegel', { reps: 10, rest: 20, hold, tempo: hold * 2, label: `Set ${i} of 3, hold ${hold} s, rest ${hold} s` }));
 }
 
-export const BREAK_MOVES = ['march', 'chestOpener', 'neck', 'hipFlexor', 'soleus', 'calfRaise'];
+// Easy and joint friendly, on the days without calisthenics.
+const flow = () => [
+  step('hops', { secs: 45, rest: 10 }), step('twist', { secs: 45, rest: 10 }), step('swingSquat', { reps: 12, rest: 20 }),
+  step('march', { secs: 60, rest: 10 }), step('plie', { reps: 12, rest: 20 }), step('chairTap', { secs: 45, rest: 15 }),
+  step('horse', { secs: 30, rest: 15 }), step('armSwing', { secs: 60, rest: 0 }),
+];
+// Slow floor work before bed.
+const stretch = () => [step('deepSquat', { secs: 40, rest: 10 }), step('kneeFlow', { reps: 6, rest: 10 }),
+  ...sided('backTurn', { secs: 32, rest: 5 }), step('hipSwitch', { secs: 60, rest: 0 })];
+
+export const BREAK_MOVES = ['march', 'chestOpener', 'twist', 'soleus', 'hops', 'neck', 'chairTap', 'hipFlexor', 'armSwing', 'calfRaise'];
 const breakStep = (move) => step(move, LIB[move].mode === 'time' ? { secs: 60 } : { reps: 10 });
 
 // Returns {id, title, steps} or null when the id is not a movement session.
@@ -73,6 +83,8 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'lymph') return healthFlags(s.health).noLymph ? null : { id, title: 'Lymph wake-up', steps: lymph() };
   if (id === 'walk') return { id, title: 'Brisk walk', steps: [step('march', { secs: 25 * 60, label: 'Walk outside if you can' })] };
   if (/^kegel[123]$/.test(id)) return { id, title: 'Kegels', steps: kegels(state, day) };
+  if (id === 'flow') return { id, title: 'Body flow', steps: flow() };
+  if (id === 'stretch') return { id, title: 'Evening stretch', steps: stretch() };
   if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(BREAK_MOVES[turn % BREAK_MOVES.length])] };
   return null;
 }

@@ -161,9 +161,11 @@ export function schedule(settings, date, dayRecord = {}) {
   items.push(item('walk', s.walk, 'Brisk walk', 'session', 25));
   items.push(item('kegel2', '15:00', 'Kegels', 'session', 2));
   if (circuitFor(date) && !rest) items.push(item('calisthenics', s.calisthenics, `Calisthenics ${circuitFor(date)}`, 'session', 20));
+  else if ([2, 4, 6].includes(dow) && !rest) items.push(item('flow', s.calisthenics, 'Body flow', 'session', 8));
   items.push(item('evening', s.evening, rest ? 'Evening mobility' : 'Evening strength', 'session', 20));
   items.push(item('breathe', s.breathe, 'Breathing', 'breath', 10));
   items.push(item('kegel3', fromMin(toMin(s.breathe) + 10), 'Kegels', 'session', 2));
+  items.push(item('stretch', fromMin(toMin(s.breathe) + 15), 'Evening stretch', 'session', 5));
 
   if (dayRecord.paused) items = items.filter((i) => i.kind === 'water' || i.kind === 'meal');
 
@@ -262,6 +264,8 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   ];
   if (meals) events.push(ev('firstmeal', 'Eating opens, protein first', win.start, 20));
   if (cali.length) events.push(ev('calisthenics', 'Calisthenics', s.calisthenics, 20, cali));
+  const flow = [2, 4, 6].filter((d) => !s.restDays.includes(d));
+  if (flow.length) events.push(ev('flow', 'Body flow', s.calisthenics, 8, flow));
   events.push(ev('walk', 'Brisk walk', s.walk, 25, cali.length ? others : null));
   if (meals) events.push(ev('lastmeal', 'Last meal', fromMin(toMin(win.end) - 45), 30));
   events.push(ev('evening', 'Evening strength', s.evening, 20));

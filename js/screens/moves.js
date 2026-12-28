@@ -3,7 +3,7 @@ import { LIB } from '../library.js';
 import { settingsOf } from '../data.js';
 import { mountDemo } from '../demo.js';
 
-const GROUPS = { strength: 'Strength', core: 'Core', legs: 'Legs', desk: 'Desk', lymph: 'Lymph', breath: 'Breath and pelvic floor' };
+const GROUPS = { strength: 'Strength', core: 'Core', legs: 'Legs', mobility: 'Mobility', desk: 'Desk', lymph: 'Lymph', breath: 'Breath and pelvic floor' };
 
 export function moves(root, ctx, [id]) {
   const m = LIB[id];

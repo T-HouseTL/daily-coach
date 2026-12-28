@@ -44,7 +44,7 @@ export function settings(root, ctx) {
 
   root.append(section('Times',
     field('Day starts', input('wake', 'time')), field('Weekend start', input('weekendStart', 'time')),
-    field('Walk', input('walk', 'time')), field('Calisthenics', input('calisthenics', 'time')),
+    field('Walk', input('walk', 'time')), field('Calisthenics or body flow', input('calisthenics', 'time')),
     field('Evening strength', input('evening', 'time')), field('Breathing', input('breathe', 'time')),
     h('a', { href: '#/fast' }, 'Meal times are set on the Fast screen')));
 

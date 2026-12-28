@@ -130,8 +130,8 @@ test('calendar text', () => {
   assert.ok(flat.includes('BYDAY=SU,TU,TH,SA'));
   assert.ok(flat.includes('SUMMARY:Water\\, wake-up and morning strength'));
   assert.ok(flat.includes('URL:https://example.invalid/daily-coach/#/do/evening'));
-  assert.equal((flat.match(/BEGIN:VEVENT/g) || []).length, 6);
-  assert.equal((flat.match(/BEGIN:VALARM/g) || []).length, 6);
+  assert.equal((flat.match(/BEGIN:VEVENT/g) || []).length, 7);
+  assert.equal((flat.match(/BEGIN:VALARM/g) || []).length, 7);
   assert.equal(ics, c.buildICS({}, 'https://example.invalid/daily-coach/', '2026-12-29'), 'stable');
   assert.ok(c.foldLine('é'.repeat(100)).split('\r\n').every((l) => enc.encode(l).length <= 75));
   const breaks = c.buildBreakICS({ deskFrom: '09:00', deskTo: '10:00', deskEvery: 30 }, 'x/', '2027-01-02');
@@ -217,6 +217,21 @@ test('sessions build from the plans; circuit progress', () => {
   for (const day of ['2027-01-04', '2027-01-08']) s.put(day, 'rate-calisthenics', { value: 'easy', circuit: 'B' });
   assert.equal(d.circuitLevel(s.state, 'B', '2027-01-13'), 1);
   assert.equal(buildSession(s.state, '2027-01-13', 'calisthenics').steps[0].reps, 17);
+});
+
+test('body flow, evening stretch and break moves', async () => {
+  const { LIB } = await import('../js/library.js');
+  const { MOVES } = await import('../js/moves.js');
+  const { BREAK_MOVES } = await import('../js/sessions.js');
+  const ids = (day, set = {}) => c.schedule(set, day).map((i) => i.id);
+  assert.ok(ids('2026-12-29').includes('flow') && !ids('2026-12-29').includes('calisthenics'));
+  assert.ok(ids('2026-12-28').includes('calisthenics') && !ids('2026-12-28').includes('flow'));
+  assert.ok(!ids('2027-01-03').includes('flow'), 'Sunday stays light');
+  assert.ok(!ids('2026-12-29', { restDays: [2] }).includes('flow'));
+  const s = createStore(memory());
+  const moves = ['flow', 'stretch'].flatMap((id) => buildSession(s.state, '2026-12-29', id).steps.map((x) => x.move));
+  for (const id of [...moves, ...BREAK_MOVES]) assert.ok(LIB[id] && MOVES[id], id);
+  assert.deepEqual(Object.keys(LIB).filter((id) => !MOVES[id]), []);
 });
 
 test('breath target rises 5 s a week when holds reach the signal, and falls when they do not', async () => {

@@ -24,7 +24,7 @@ export function progress(root, ctx) {
   const day = dateKey(new Date());
   const first = allDays(st)[0];
   const rows = lastDays(day, 14).filter((d) => first && d >= first);
-  const NAMES = { morning: 'Morning', evening: 'Evening', calisthenics: 'Calisthenics', walk: 'Walk', breathe: 'Breathing', lymph: 'Lymph', eatclose: 'Fasting kept' };
+  const NAMES = { morning: 'Morning', evening: 'Evening', calisthenics: 'Calisthenics', walk: 'Walk', flow: 'Body flow', stretch: 'Stretch', breathe: 'Breathing', lymph: 'Lymph', eatclose: 'Fasting kept' };
   const names = (s, list) => [...new Set(Object.keys(s).filter((k) => list.includes(s[k])).map((k) => (/^kegel/.test(k) ? 'Kegels' : NAMES[k])).filter(Boolean))].join(', ');
   root.append(h('h1', null, 'Progress'));
   root.append(section('Last 14 days', rows.length
