@@ -115,7 +115,7 @@ summary { min-height: var(--tap); padding-block: var(--s-3); cursor: pointer; }
 .figure video.flipped { transform: scaleX(-1); }
 .figure-note { position: absolute; inset: 0; padding: var(--s-4); overflow: auto; }
 .figure-play { position: absolute; right: var(--s-2); bottom: var(--s-2); }
-.figure:has(video) .figure-play { top: var(--s-2); bottom: auto; }
+.figure:has(video) .figure-play { inset: var(--s-2) auto auto var(--s-2); }
 .player-panel { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
 .cues li { padding: var(--s-1) 0; }
 .mistake { color: var(--text-quiet); }
