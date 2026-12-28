@@ -196,6 +196,8 @@ const M = {};
   const round = (dur, n, f) => ({ dur, keys: Array.from({ length: n + 1 }, (_, i) => [i / n, f(2 * Math.PI * i / n), 1]) });
   const cam = { az: 14, el: 7, at: [0, 0.92, 0], h: 2.1, w: 1.45 };
   const S = Math.sin, C = Math.cos;
+  const calm = (y, tilt) => ({ ...STAND, LF: footR(0.13), RF: footR(-0.13), hip: [0, y, -0.043], chest: [tilt, 0, 0], head: [-tilt * 0.6, 0, 0], ...hands({ p: [0.34, 1.0, 0.04 - tilt * 0.004], f: [0.25, -1, 0.15], n: [-0.4, 0, 1], e: [0.5, 0, -1], c: 10 }) });
+  M.ground = { dur: 6, keys: [[0, calm(0.934, 2)], [0.4, calm(0.942, -5)], [1, calm(0.934, 2)]], cam: { ...cam, az: 30 } };
   M.hipSway = { ...round(2, 8, (t) => ({ ...STAND, ...wide, ...body(0.095 * S(t), 0, 0, -9 * S(t), 0.905), ...low })), cam };
   M.hipTuck = { ...round(2, 8, (t) => ({ ...STAND, ...wide, ...body(0, 0.02 - 0.02 * C(t), 0, 0, 0.885, -8 + 8 * C(t)), ...waist })), cam: { ...cam, az: 62 } };
   M.hipRoll = { ...round(4, 12, (t) => ({ ...STAND, ...wide, ...body(0.075 * S(t), 0.06 * C(t), 0, -4 * S(t)), ...low })), cam: { ...cam, az: 28 } };

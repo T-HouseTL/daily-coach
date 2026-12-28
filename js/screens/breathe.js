@@ -1,7 +1,8 @@
-import { h, button, clock, keepAwake, check } from '../ui.js';
+import { h, button, clock, field, keepAwake, check } from '../ui.js';
 import { dateKey, mondayOf, breathPlan, healthFlags } from '../core.js';
 import { settingsOf, breathForPlan } from '../data.js';
 import { signal, say, hush, beep } from '../sound.js';
+import { TONES, HZ, toneSpec, startTone, stopTone, toneOn, toneVolume, toneBreath } from '../tones.js';
 
 const SLOW_MS = 5 * 60000;
 
@@ -21,12 +22,57 @@ export function breathe(root, ctx) {
   const plan = () => breathPlan({ results: breathForPlan(store.state), startOfWeekTarget: week.start, acceptedLevel: settingsOf(store.state).breathLevel });
 
   const view = h('div', { class: 'breathe' });
-  root.append(h('h1', null, 'Breathe'), view);
+  let session = false;
+  root.append(h('h1', null, 'Breathe'), view, tonePanel());
   let timer = null, release = null, round = 0;
   const held = [];
   const stop = () => { clearInterval(timer); timer = null; };
   const awake = () => { release ||= keepAwake(); };
   const show = (...kids) => view.replaceChildren(...kids.filter(Boolean));
+
+  // The tone or mix is remembered and starts with the breathing.
+  function play() {
+    const now = settingsOf(store.state);
+    startTone(toneSpec(now.breathTone, now.toneMix), now.toneVolume);
+  }
+  function tonePanel() {
+    const listen = button('Listen', () => { if (toneOn()) stopTone(); else play(); label(); });
+    const own = h('fieldset', { class: 'mix' });
+    const again = (was) => { if (session || was) play(); label(); };
+    const label = () => {
+      const now = settingsOf(store.state);
+      listen.textContent = toneOn() ? 'Stop' : 'Listen';
+      listen.hidden = session || now.breathTone === 'off';
+      own.hidden = now.breathTone !== 'own';
+    };
+    const drawOwn = () => {
+      const { tones, beat } = settingsOf(store.state).toneMix;
+      const save = (mix) => { const was = toneOn(); store.set('toneMix', mix); stopTone(); drawOwn(); again(was); };
+      own.replaceChildren(h('legend', null, 'Up to three tones'), h('div', { class: 'seg' }, HZ.map((hz) => h('button', {
+        type: 'button', 'aria-pressed': String(tones.includes(hz)), 'aria-label': `${hz} Hz`, disabled: !tones.includes(hz) && tones.length > 2,
+        onclick: () => save({ beat, tones: tones.includes(hz) ? tones.filter((x) => x !== hz) : [...tones, hz] }),
+      }, String(hz)))), check('Slow beat', beat, (on) => save({ tones, beat: on })));
+    };
+    const groups = [...new Set(Object.values(TONES).map((x) => x.group))];
+    const pick = h('select', { onchange: (e) => { const was = toneOn(); store.set('breathTone', e.target.value); stopTone(); again(was); } },
+      h('option', { value: 'off' }, 'No sound'), groups.map((g) => h('optgroup', { label: g },
+        Object.entries(TONES).filter(([, x]) => x.group === g).map(([id, x]) => h('option', { value: id }, x.label)))));
+    pick.value = TONES[set.breathTone] ? set.breathTone : 'off';
+    const volume = h('input', { type: 'range', min: 10, max: 100, step: 5, value: set.toneVolume,
+      oninput: (e) => toneVolume(Number(e.target.value)), onchange: (e) => store.set('toneVolume', Number(e.target.value)) });
+    tonePanel.label = label;
+    drawOwn();
+    label();
+    return h('section', { class: 'tones' }, h('h2', null, 'Healing sound'), field('Plays while you breathe', pick), own, field('Loudness', volume), listen,
+      h('p', { class: 'quiet' }, 'Many people find these tones calming. No good study shows that a tone heals or cleans the body, so it never replaces a doctor. Keep it soft.'));
+  }
+  const begin = () => {
+    if (session) return;
+    session = true;
+    play();
+    tonePanel.label();
+  };
+  const end = () => { session = false; stopTone(3); tonePanel.label(); };
 
   function intro() {
     show(h('p', null, 'Five minutes of slow breathing, then short holds after a normal breath out.'),
@@ -37,7 +83,8 @@ export function breathe(root, ctx) {
 
   function slow() {
     awake();
-    const end = Date.now() + SLOW_MS;
+    begin();
+    const until = Date.now() + SLOW_MS;
     const phase = h('p', { class: 'huge', 'aria-live': 'polite' }, 'In');
     const left = h('p', { class: 'quiet' }, '5:00 left');
     const begun = Date.now();
@@ -47,14 +94,18 @@ export function breathe(root, ctx) {
     timer = setInterval(() => {
       const t = (Date.now() - begun) % 10000;
       const word = t < 4000 ? 'In' : 'Out';
-      if (word !== last) { last = word; phase.textContent = word; say(word); }
-      left.textContent = `${clock((end - Date.now()) / 1000)} left`;
-      if (Date.now() >= end) { stop(); hush(); signal(); finishSlow(); }
+      if (word !== last) { last = word; phase.textContent = word; say(word); toneBreath(word); }
+      left.textContent = `${clock((until - Date.now()) / 1000)} left`;
+      if (Date.now() >= until) { stop(); hush(); signal(); finishSlow(); }
     }, 200);
   }
 
   function finishSlow() {
+    toneBreath('');
     if (!noHold) { safety(); return; }
+    end();
+    release?.();
+    release = null;
     const ok = store.put(day, 'item-breathe', { status: 'done' });
     show(h('h2', null, ok ? 'Saved' : 'Not saved'), ok ? null : h('p', { class: 'warn' }, store.lastError), h('a', { href: '#/' }, 'Back to today'));
   }
@@ -91,6 +142,7 @@ export function breathe(root, ctx) {
 
   function hold(target) {
     awake();
+    begin();
     const begun = Date.now();
     let over = false;
     const finish = (reached) => {
@@ -126,6 +178,7 @@ export function breathe(root, ctx) {
 
   function done() {
     stop();
+    end();
     release?.();
     release = null;
     const ok = held.length ? store.put(day, 'item-breathe', { status: 'done' }) : true;
@@ -136,5 +189,5 @@ export function breathe(root, ctx) {
   }
 
   intro();
-  return () => { stop(); hush(); release?.(); };
+  return () => { stop(); hush(); stopTone(0.5); release?.(); };
 }

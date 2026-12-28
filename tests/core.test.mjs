@@ -228,7 +228,6 @@ test('body flow, evening stretch and break moves', async () => {
   assert.ok(ids('2026-12-28').includes('calisthenics') && !ids('2026-12-28').includes('flow'));
   assert.ok(!ids('2027-01-03').includes('flow'), 'Sunday stays light');
   assert.ok(!ids('2026-12-29', { restDays: [2] }).includes('dance'));
-  assert.ok(ids('2026-12-29', { moveDays: 'flow' }).includes('flow') && ids('2026-12-31', { moveDays: 'dance' }).includes('dance'));
   const s = createStore(memory());
   const moves = ['flow', 'stretch'].flatMap((id) => buildSession(s.state, '2026-12-29', id).steps.map((x) => x.move));
   for (const id of [...moves, ...BREAK_MOVES]) assert.ok(LIB[id] && MOVES[id], id);
@@ -421,4 +420,42 @@ test('YouTube links: videos and playlists in, everything else out', async () => 
   assert.deepEqual(youtubeId('www.youtube.com/playlist?list=PL1234567890ab'), { v: '', list: 'PL1234567890ab' });
   for (const x of ['', 'hello', 'https://evil.example/watch?v=abcdefghijk', 'javascript:alert(1)', 'https://youtube.com/watch?v=<b>']) assert.equal(youtubeId(x), null, x);
   assert.ok(youtubeSrc({ v: '', list: 'PL1234567890ab' }).startsWith('https://www.youtube-nocookie.com/embed/videoseries?'));
+});
+
+test('my plan: on and off, time, days, one different week, and the past stays', async () => {
+  const P = await import('../js/plan.js');
+  const base = { ...c.DEFAULTS }, at = (s, day, id) => c.schedule(s, day).find((i) => i.id === id);
+  const put = (s, x) => ({ ...s, [x.key]: x.value });
+  assert.equal(at(base, '2026-12-29', 'ground'), undefined, 'grounding is off until chosen');
+  let s = put(base, P.changePlan(base, 'usual', 'ground', { on: true, time: '07:30', days: [2] }, '2026-12-29'));
+  assert.equal(at(s, '2027-01-05', 'ground').time, '07:30');
+  assert.equal(at(s, '2027-01-06', 'ground'), undefined);
+  assert.equal(at(s, '2026-12-22', 'ground'), undefined, 'the past keeps its plan');
+  const next = '2027-01-04';
+  s = put(s, P.changePlan(s, next, 'calisthenics', { days: [2] }, '2026-12-29'));
+  s = put(s, P.changePlan(s, next, 'walk', { on: false }, '2026-12-29'));
+  assert.ok(at(s, '2027-01-05', 'calisthenics') && !at(s, '2027-01-06', 'calisthenics') && !at(s, '2027-01-05', 'walk'));
+  assert.equal(at(s, '2027-01-05', 'ground').time, '07:30', 'the week starts as a copy of the usual one');
+  assert.ok(at(s, '2027-01-13', 'calisthenics') && at(s, '2027-01-12', 'walk'), 'the week after is usual again');
+  const back = put(s, P.clearWeek(s, next));
+  assert.ok(at(back, '2027-01-05', 'walk'));
+  const moved = put(base, P.changePlan(base, 'usual', 'breathe', { time: '22:00' }, '2026-12-29'));
+  assert.equal(at(moved, '2026-12-29', 'stretch').time, '22:15', 'the stretch follows the breathing');
+  const ics = c.buildICS(s, 'https://example.invalid/', '2026-12-29');
+  assert.ok(ics.includes('UID:ground@daily-coach') && ics.includes('T073000') && ics.includes('UID:walk@daily-coach'));
+  const early = put({ ...base, weekendStart: '10:00' }, P.changePlan(base, 'usual', 'lymph', { time: '07:00' }, '2026-12-29'));
+  assert.equal(at(early, '2027-01-02', 'lymph').time, '07:00');
+  assert.equal(at(early, '2027-01-02', 'morning').time, '10:10');
+});
+
+test('tones and mixes: labels, three tones at most in an own mix, no loud high tone', async () => {
+  const { TONES, HZ, toneSpec, loudness } = await import('../js/tones.js');
+  assert.deepEqual(HZ, [174, 285, 417, 432, 528, 639, 741, 852, 963]);
+  for (const [id, x] of Object.entries(TONES)) { assert.ok(x.group && x.label); if (id !== 'own') assert.ok(x.tones.length); }
+  assert.deepEqual(toneSpec('heal'), TONES.heal);
+  assert.ok(TONES.heal.tones.includes(528) && TONES.heal.tones.includes(963) && TONES.heal.beat);
+  assert.deepEqual(toneSpec('own', { tones: [174, 5, 528, 639, 963], beat: false }), { tones: [174, 528, 639], beat: false });
+  assert.equal(toneSpec('off'), undefined);
+  assert.ok(loudness(963) < loudness(528) && loudness(174) === 1);
+  assert.equal(c.withDefaults({}).breathTone, 'off');
 });

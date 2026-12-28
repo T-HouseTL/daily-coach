@@ -9,7 +9,7 @@ export function moves(root, ctx, [id]) {
   const m = LIB[id];
   if (!m) {
     root.append(h('h1', null, 'Moves'));
-    root.append(h('section', { class: 'block' }, h('h2', null, 'Start a session'), h('div', { class: 'row' }, [['dance', 'Dance'], ['flow', 'Body flow'], ['stretch', 'Evening stretch'], ['lymph', 'Lymph wake-up']]
+    root.append(h('section', { class: 'block' }, h('h2', null, 'Start a session'), h('div', { class: 'row' }, [['dance', 'Dance'], ['flow', 'Body flow'], ['stretch', 'Evening stretch'], ['lymph', 'Lymph wake-up'], ['ground', 'Grounding']]
       .map(([go, name]) => button(name, () => { location.hash = `#/do/${go}`; })))));
     for (const [group, title] of Object.entries(GROUPS)) {
       root.append(h('section', { class: 'block' }, h('h2', null, title),

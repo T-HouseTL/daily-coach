@@ -6,6 +6,8 @@ const pad = (n) => String(n).padStart(2, '0');
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const dayNum = (s) => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
 
+import { activities, planFor, usualPlan } from './plan.js';
+
 export const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const addDays = (s, n) => new Date((dayNum(s) + n) * DAY_MS).toISOString().slice(0, 10);
 export const daysBetween = (a, b) => dayNum(b) - dayNum(a);
@@ -127,7 +129,7 @@ export const DEFAULTS = {
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
   weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
-  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], moveDays: 'mix',
+  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, breathTone: 'off', toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
   health: {},
 };
 
@@ -139,10 +141,6 @@ export const healthFlags = (h = {}) => ({
   noWeight: !!(h.under18 || h.pregnant || h.eating),
   noLymph: !!(h.clot || h.infection || h.organ || h.cancer),
 });
-
-// Tuesday, Thursday and Saturday. 'mix' dances on Tuesday and Saturday and keeps Body flow on Thursday.
-export const moveDay = (s, dow) => (s.moveDays === 'mix' ? (dow === 4 ? 'flow' : 'dance') : s.moveDays);
-const MOVE = { dance: ['dance', 'Dance', 'session', 11], flow: ['flow', 'Body flow', 'session', 8] };
 
 export function eatingWindow(s) {
   if (s.fastPlan === 'own' || s.fastPlan === '5:2') return { start: s.eatStart, end: s.eatEnd };
@@ -160,22 +158,18 @@ export function schedule(settings, date, dayRecord = {}) {
   const weigh = !flags.noWeight && (s.weighEvery === 'daily' || (s.weighEvery === 'weekly' && s.weighDay === dow));
   let items = weigh ? [item('weigh', s.wake, 'Weigh-in, before water', 'weigh', 1)] : [];
   items.push(item('water', s.wake, 'Water, 400 ml', 'water', 1));
-  if (!flags.noLymph) items.push(item('lymph', s.wake, 'Lymph wake-up', 'session', 7));
-  items.push(item('morning', fromMin(toMin(s.wake) + 10), rest ? 'Morning mobility' : 'Morning strength', 'session', 20));
-  items.push(item('kegel1', '10:00', 'Kegels', 'session', 2));
+  for (const a of activities(s, planFor(s, date))) {
+    if (!a.on || !a.days.includes(dow)) continue;
+    let title = a.title;
+    if (rest && (a.id === 'morning' || a.id === 'evening')) title = `${a.id === 'morning' ? 'Morning' : 'Evening'} mobility`;
+    if (a.id === 'calisthenics') title = `Calisthenics ${circuitFor(date) || 'A'}`;
+    items.push({ ...item(a.id, a.time, title, a.kind, a.minutes), own: a.ownTime });
+  }
   if (!flags.noFast && s.fastPlan !== '5:2') {
     items.push(item('firstmeal', win.start, 'Eating opens, protein first', 'meal', 20));
     items.push(item('lastmeal', fromMin(toMin(win.end) - 45), 'Last meal', 'meal', 30));
     items.push(item('eatclose', win.end, 'Eating closes', 'meal', 1));
   }
-  items.push(item('walk', s.walk, 'Brisk walk', 'session', 25));
-  items.push(item('kegel2', '15:00', 'Kegels', 'session', 2));
-  if (circuitFor(date) && !rest) items.push(item('calisthenics', s.calisthenics, `Calisthenics ${circuitFor(date)}`, 'session', 20));
-  else if ([2, 4, 6].includes(dow) && !rest) { const [id, name, kind, mins] = MOVE[moveDay(s, dow)]; items.push(item(id, s.calisthenics, name, kind, mins)); }
-  items.push(item('evening', s.evening, rest ? 'Evening mobility' : 'Evening strength', 'session', 20));
-  items.push(item('breathe', s.breathe, 'Breathing', 'breath', 10));
-  items.push(item('kegel3', fromMin(toMin(s.breathe) + 10), 'Kegels', 'session', 2));
-  items.push(item('stretch', fromMin(toMin(s.breathe) + 15), 'Evening stretch', 'session', 5));
 
   if (dayRecord.paused) items = items.filter((i) => i.kind === 'water' || i.kind === 'meal');
 
@@ -187,7 +181,7 @@ export function schedule(settings, date, dayRecord = {}) {
     const meal = toMin(win.start);
     for (const i of items) {
       const t = toMin(i.time);
-      if (t >= meal) continue;
+      if (t >= meal || (i.own && !dayRecord.lateStart)) continue; // a time you chose stays on weekends
       const moved = Math.min(t + delta, 22 * 60 + 30);
       i.shift = moved - t;
       i.time = fromMin(moved);
@@ -320,13 +314,14 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   const s = withDefaults(settings);
   const flags = healthFlags(s.health);
   const win = eatingWindow(s);
-  const url = (id) => `${baseUrl}#/do/${id}`;
+  const url = (id) => `${baseUrl}#/${id === 'breathe' ? id : `do/${id}`}`;
   const ev = (id, title, time, minutes, days = null) => vevent({ uid: id, title, time, minutes, days, url: url(id), from });
   const meals = !flags.noFast && s.fastPlan !== '5:2';
-  const cali = [1, 3, 5].filter((d) => !s.restDays.includes(d));
-  const others = [0, 1, 2, 3, 4, 5, 6].filter((d) => !cali.includes(d));
+  const list = activities(s, usualPlan(s, from)).filter((a) => a.on && a.days.length), by = Object.fromEntries(list.map((a) => [a.id, a]));
   const scale = !flags.noWeight && s.weighEvery;
-  const title = scale === 'daily' ? 'Weigh-in, water and morning strength' : 'Water, wake-up and morning strength';
+  // The first alarm of the day holds the weigh-in, the water and, unless it has its own time or days, the morning set.
+  const joined = by.morning && !by.morning.ownTime && !by.morning.ownDays;
+  const title = `${scale === 'daily' ? 'Weigh-in, water' : joined ? 'Water, wake-up' : 'Water'}${joined ? ' and morning strength' : ''}`;
   const events = s.weekendStart === s.wake ? [ev('morning', title, s.wake, 30)] : [
     ev('morning', title, s.wake, 30, [1, 2, 3, 4, 5]),
     vevent({ uid: 'morning-weekend', title, time: s.weekendStart, minutes: 30, days: [0, 6], url: url('morning'), from }),
@@ -336,15 +331,14 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
     events.push(ev('weigh', 'Weigh-in, before water', time, 5, [s.weighDay]));
   }
   if (meals) events.push(ev('firstmeal', 'Eating opens, protein first', win.start, 20));
-  if (cali.length) events.push(ev('calisthenics', 'Calisthenics', s.calisthenics, 20, cali));
-  const flow = [2, 4, 6].filter((d) => !s.restDays.includes(d));
-  for (const [id, title, , mins] of Object.values(MOVE)) {
-    const on = flow.filter((d) => moveDay(s, d) === id);
-    if (on.length) events.push(ev(id, title, s.calisthenics, mins, on));
+  // Small things get an alarm only when you gave them a time or days of your own.
+  for (const a of list) {
+    if (a.id === 'morning' ? joined : !['calisthenics', 'dance', 'flow', 'walk', 'evening', 'ground'].includes(a.id) && !a.ownTime && !a.ownDays) continue;
+    let { days } = a;
+    if (a.id === 'walk' && !a.ownDays && by.calisthenics) days = days.filter((d) => !by.calisthenics.days.includes(d));
+    if (days.length) events.push(vevent({ uid: a.id === 'morning' ? 'morning-set' : a.id, title: a.title, time: a.time, minutes: a.minutes, days: days.length === 7 ? null : days, url: url(a.id), from }));
   }
-  events.push(ev('walk', 'Brisk walk', s.walk, 25, cali.length ? others : null));
   if (meals) events.push(ev('lastmeal', 'Last meal', fromMin(toMin(win.end) - 45), 30));
-  events.push(ev('evening', 'Evening strength', s.evening, 20));
   return calendar('Daily Coach', events);
 }
 

@@ -5,7 +5,7 @@ import { longHistory } from './longfast.js';
 
 export const plankOn = (state, day) => ofKind(state, day, 'set-').filter((e) => e.move === 'plank').reduce((s, e) => s + (e.secs || 0), 0);
 const TICKS = [['weigh', 'Weigh-in'], ['lymph', 'Lymph wake-up'], ['morning', 'Morning set'], ['evening', 'Evening set'], ['calisthenics', 'Calisthenics'],
-  ['flow', 'Body flow'], ['dance', 'Dance'], ['walk', 'Brisk walk'], ['kegel', 'Kegels, 3 a day'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch']];
+  ['flow', 'Body flow'], ['dance', 'Dance'], ['ground', 'Grounding'], ['walk', 'Brisk walk'], ['kegel', 'Kegels'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch']];
 const litres = (ml) => (ml / 1000).toFixed(1);
 
 // One cell: done, part (with a number), missed, open (today or later) or free (not planned, or before the start).
@@ -21,9 +21,10 @@ export function habitDay(state, day, today) {
   if (!first || day < first) return Object.fromEntries(ids.map((id) => [id, { is: 'free' }]));
   const rec = dayRecord(state, day), plan = schedule(set, day, rec).map((i) => i.id), status = statusOf(state, day);
   const push = pushupsOn(state, day), plank = plankOn(state, day), water = waterToday(state, day);
-  const strength = plan.includes('morning') && !set.restDays.includes(weekday(day));
-  out.pushups = strength || push ? amount(push, 100, String(push), today, day) : { is: 'free' };
-  out.plank = strength || plank ? amount(plank, 120, `${plank}s`, today, day) : { is: 'free' };
+  // Half of the day's push-ups and plank belong to each strength set.
+  const sets = ['morning', 'evening'].filter((x) => plan.includes(x)).length, strength = sets && !set.restDays.includes(weekday(day));
+  out.pushups = strength || push ? amount(push, 50 * (sets || 2), String(push), today, day) : { is: 'free' };
+  out.plank = strength || plank ? amount(plank, 60 * (sets || 2), `${plank}s`, today, day) : { is: 'free' };
   out.water = amount(water, set.waterGoal, litres(water), today, day);
   for (const [id] of TICKS) {
     const want = plan.filter((x) => (id === 'kegel' ? /^kegel/.test(x) : x === id));

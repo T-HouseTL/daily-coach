@@ -73,6 +73,9 @@ function kegels(state, day) {
 
 // Easy and joint friendly, on the days without calisthenics.
 // Dance: easy steps between the figure 8 moves, all on a beat of 120 a minute.
+// Barefoot outside; the senses give the mind something to do.
+const ground = () => [['Settle in, breathe out slowly', 90], ['Four things you feel, start with your soles', 60], ['Five things you see', 60], ['Three sounds you hear', 60], ['Two smells', 60], ['Stand or walk slowly', 180]]
+  .map(([label, secs]) => step('ground', { secs, rest: 3, label }));
 const danceMan = () => [
   step('stepTouch', { secs: 60, rest: 5 }), step('bounce', { secs: 45, rest: 5 }), step('shoulders', { secs: 45, rest: 5 }), step('hipRoll', { secs: 40, rest: 5 }),
   step('kneeDance', { secs: 60, rest: 10 }), step('hipWalk', { secs: 60, rest: 5 }), step('figure8', { secs: 48, rest: 5 }),
@@ -111,6 +114,7 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'lymph') return healthFlags(s.health).noLymph ? null : { id, title: 'Lymph wake-up', steps: lymph() };
   if (id === 'walk') return { id, title: 'Brisk walk', steps: [step('march', { secs: 25 * 60, label: 'Walk outside if you can' })] };
   if (/^kegel[123]$/.test(id)) return { id, title: 'Kegels', steps: kegels(state, day) };
+  if (id === 'ground') return { id, title: 'Grounding', steps: ground() };
   if (id === 'dance') return { id, title: 'Dance', steps: s.figure === 'man' ? danceMan() : dance() };
   if (id === 'flow') return { id, title: 'Body flow', steps: flow() };
   if (id === 'stretch') return { id, title: 'Evening stretch', steps: stretch() };
