@@ -17,6 +17,11 @@ import { habits } from './screens/habits.js';
 import { meditate } from './screens/meditate.js';
 import { meds } from './screens/meds.js';
 import { cycle } from './screens/cycle.js';
+import { reminders } from './screens/reminders.js';
+import { pressure } from './screens/pressure.js';
+import { doctor } from './screens/doctor.js';
+import { weekLetter } from './screens/letter.js';
+import { friends } from './screens/friends.js';
 import { watchMeds } from './medalert.js';
 import { body } from './screens/body.js';
 import { eyes } from './screens/eyes.js';
@@ -38,7 +43,7 @@ const sync = createSync(store, storage);
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 // live screens redraw when data changes; the others run their own timers
-const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], habits: [habits, false], meditate: [meditate, false], meds: [meds, false], period: [cycle, false], body: [body, true], food: [food, false], eyes: [eyes, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
+const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], habits: [habits, false], meditate: [meditate, false], meds: [meds, false], reminders: [reminders, false], pressure: [pressure, false], doctor: [doctor, false], letter: [weekLetter, false], friends: [friends, false], period: [cycle, false], body: [body, true], food: [food, false], eyes: [eyes, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
 let cleanup = null;
 let drawn = ''; // the day the page was drawn on
 
@@ -73,7 +78,7 @@ function render(keepPlace = false) {
 }
 
 // These pages write to the day they were drawn on. Left open past midnight, the first tap only brings them to the new day.
-const DATED = ['meds', 'habits', 'period', 'quit'];
+const DATED = ['friends', 'pressure', 'reminders', 'meds', 'habits', 'period', 'quit'];
 main.addEventListener('click', (e) => {
   if (drawn === dateKey(new Date()) || !DATED.includes(route()[0])) return;
   e.preventDefault();
@@ -95,8 +100,12 @@ document.getElementById('gear').append(icon('settings'), h('span', null, 'Settin
 
 watchMeds(store, main);
 window.addEventListener('medicine', () => refresh());
-const applySound = () => configure(settingsOf(store.state));
-applySound();
+const applySettings = () => {
+  const set = settingsOf(store.state);
+  configure(set);
+  document.documentElement.toggleAttribute('data-gentle', !!set.gentle);
+};
+applySettings();
 document.addEventListener('pointerdown', () => { unlock(); ctx.desk.back(); });
 document.addEventListener('keydown', () => { unlock(); ctx.desk.back(); });
 document.addEventListener('visibilitychange', () => {
@@ -108,7 +117,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('hashchange', () => render());
 window.addEventListener('storage', () => { store.reload(); refresh(); });
 store.onChange(({ local }) => {
-  applySound();
+  applySettings();
   if (local) sync.soon();
   // after the current click handler has finished with the page
   queueMicrotask(refresh);

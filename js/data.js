@@ -12,7 +12,7 @@ export const entry = (state, day, id) => {
 export const ofKind = (state, day, prefix) => entries(state, day).filter((e) => e.id.startsWith(prefix)).sort((a, b) => a.t - b.t);
 export const allDays = (state) => Object.keys(state.days || {}).sort();
 // The first day the app was really used. Period marks and numbers from Health reach back before it.
-const BEFORE = ['period', 'feel', 'steps', 'sleep'];
+const BEFORE = ['period', 'feel', 'steps', 'sleep', 'floors'];
 export const startDay = (state) => allDays(state).find((d) => entries(state, d).some((e) => !BEFORE.includes(e.id)));
 
 export const weights = (state) => allDays(state).map((day) => ({ day, ...entry(state, day, 'weight') })).filter((x) => x.kg);
@@ -28,6 +28,9 @@ export const waterLastHour = (state, day, now) => ofKind(state, day, 'water-').f
 
 export const isPush = (move) => /pushup$/i.test(move);
 export const pushupsOn = (state, day) => ofKind(state, day, 'set-').filter((e) => isPush(e.move)).reduce((s, e) => s + (e.reps || 0), 0);
+
+export const SQUAT_MOVES = ['squat', 'swingSquat', 'plie', 'chairSquat'];
+export const squatsOn = (state, day) => ofKind(state, day, 'set-').filter((e) => SQUAT_MOVES.includes(e.move)).reduce((s, e) => s + (e.reps || 0), 0);
 
 // Test history, oldest first: [{day, value}]
 export const testHistory = (state, kind) => allDays(state)

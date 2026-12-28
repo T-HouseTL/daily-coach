@@ -1,5 +1,5 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v20';
+const VERSION = 'v21';
 const SHELL = `daily-coach-shell-${VERSION}`;
 const RUNTIME = `daily-coach-runtime-${VERSION}`;
 const FILES = [
@@ -10,6 +10,7 @@ const FILES = [
   './js/screens/breathe.js', './js/screens/fast.js', './js/screens/firstrun.js', './js/screens/moves.js',
   './js/own.js', './js/meds.js', './js/dated.js', './js/cycle.js', './js/ambient.js', './js/medalert.js', './js/screens/habits.js', './js/screens/meditate.js', './js/screens/meds.js', './js/screens/cycle.js',
   './js/screens/player.js', './js/screens/progress.js', './js/screens/settings.js', './js/screens/today.js', './js/screens/weight.js',
+  './js/reminders.js', './js/pressure.js', './js/sizes.js', './js/burn.js', './js/doctor.js', './js/letter.js', './js/friends.js', './js/screens/reminders.js', './js/screens/pressure.js', './js/screens/sizes.js', './js/screens/doctor.js', './js/screens/letter.js', './js/screens/friends.js',
 ];
 
 self.addEventListener('install', (e) => {

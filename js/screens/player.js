@@ -3,6 +3,7 @@ import { dateKey, addDays } from '../core.js';
 import { settingsOf, ofKind, statusOf, isPush } from '../data.js';
 import { buildSession } from '../sessions.js';
 import { LIB } from '../library.js';
+import { burn, burnWeight, aboutText, NO_WEIGHT, ESTIMATE } from '../burn.js';
 import { mountDemo } from '../demo.js';
 import { musicPanel } from '../music.js';
 import { beep, buzz, signal, say, hush } from '../sound.js';
@@ -142,7 +143,7 @@ export function player(root, ctx, [id, turn]) {
     hush();
     if (timedOut) signal(); else beep();
     const secs = x.mode === 'time' ? Math.max(0, Math.min(x.secs, Math.round((Date.now() - startAt) / 1000))) : undefined;
-    const data = x.mode === 'time' ? { move: x.move, secs, session: id } : { move: x.move, reps: x.reps, session: id };
+    const data = x.mode === 'time' ? { move: x.move, secs, session: id } : { move: x.move, reps: x.reps, session: id, ...(x.side === 'Each side' ? { both: true } : {}) };
     const setId = `set-${uid()}`;
     if (store.put(day, setId, data)) log.push({ ...data, setId, full: x.mode !== 'time' || secs >= x.secs });
     else message = store.lastError;
@@ -174,8 +175,8 @@ export function player(root, ctx, [id, turn]) {
     const text = h('span', null, `Counted ${last.reps}`);
     return h('div', { class: 'row' }, text, button('One less', () => {
       if (last.reps <= 1) return;
-      const { move, reps, session: s } = last;
-      if (store.put(day, last.setId, { move, reps: reps - 1, session: s })) { last.reps -= 1; text.textContent = `Counted ${last.reps}`; }
+      const { move, reps, both, session: s } = last;
+      if (store.put(day, last.setId, { move, reps: reps - 1, session: s, ...(both ? { both } : {}) })) { last.reps -= 1; text.textContent = `Counted ${last.reps}`; }
     }, 'plain'));
   }
 
@@ -192,6 +193,13 @@ export function player(root, ctx, [id, turn]) {
       h('div', { class: 'row' }, button('+15 s', () => { endAt += 15000; tick(); }), button('Skip rest', beginSet, 'primary')));
     tick.num = num;
     message = '';
+  }
+
+  function burned() {
+    const who = burnWeight(store.state);
+    if (!who || !log.length) return '';
+    if (!who.kg) return h('p', { class: 'quiet' }, NO_WEIGHT);
+    return h('div', null, h('p', null, `Burned ${aboutText(burn(log, who.kg).total)}.`), h('p', { class: 'quiet' }, ESTIMATE));
   }
 
   function end() {
@@ -225,6 +233,7 @@ export function player(root, ctx, [id, turn]) {
       h('ul', { class: 'rows' }, [...tally].map(([move, t]) => h('li', null, h('span', { class: 'grow' }, LIB[move].name),
         h('span', null, `${t.sets} ${t.sets === 1 ? 'set' : 'sets'}, ${t.reps ? `${t.reps} reps` : clock(t.secs) + (t.secs < 60 ? ' s' : '')}`)))),
       skipped ? h('p', { class: 'quiet' }, `Left out: ${skipped}`) : '',
+      burned(),
       log.length && id !== 'break'
         ? h('div', null, h('p', null, 'How was it?'), h('div', { class: 'row' },
           button('Easy', (e) => rate('easy', e)), button('Right', (e) => rate('right', e), 'primary'), button('Hard', (e) => rate('hard', e))))

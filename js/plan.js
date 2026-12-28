@@ -5,6 +5,7 @@
 import { toMin, fromMin, weekday, addDays, healthFlags } from './core.js';
 
 const ALL = [0, 1, 2, 3, 4, 5, 6];
+const NOT_GENTLE = ['calisthenics', 'dance', 'flow', 'stretch']; // off unless chosen in My plan
 const after = (hm, n) => fromMin(Math.min(toMin(hm) + n, 23 * 60 + 45));
 const act = (id, name, kind, minutes, time, more = {}) => ({ id, name, kind, minutes, time, days: ALL, on: true, ...more });
 
@@ -41,7 +42,7 @@ export function activities(s, plan) {
   return ACTIVITIES.filter((a) => !(a.id === 'lymph' && flags.noLymph)).map((a) => {
     const own = plan[a.id] || {};
     const usual = a.hard ? a.days.filter((d) => !s.restDays.includes(d)) : a.days;
-    return { ...a, title: a.title || a.name, time: time(a.id), on: own.on ?? a.on, days: own.days || usual, ownTime: !!own.time, ownDays: !!own.days };
+    return { ...a, title: a.title || a.name, time: time(a.id), on: own.on ?? (a.on && !(s.gentle && NOT_GENTLE.includes(a.id))), days: own.days || usual, ownTime: !!own.time, ownDays: !!own.days };
   });
 }
 

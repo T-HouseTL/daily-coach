@@ -495,7 +495,7 @@ test('health lines: overlaps count once, awake and in bed do not, phone and watc
     `sleep Awake ${at(b, '03:00')} ${at(b, '03:30')}`, `sleep REM ${at(b, '03:30')} ${at(b, '06:30')}`,
     `steps 1,000 ${at(b, '09:00')} ${at(b, '09:10')} Watch`, `steps 900 ${at(b, '09:00')} ${at(b, '09:10')} iPhone`, `steps 600 ${at(b, '10:05')} ${at(b, '10:25')} iPhone`,
     `steps 5 ${at('2027-05-01', '10:05')} ${at('2027-05-01', '10:25')} iPhone`, 'steps many today', '80 kg 2026-12-29'].join('\n');
-  assert.deepEqual(parseHealth(text, b), { sleep: [{ day: b, mins: 420 }], steps: [{ day: b, n: 1600 }] });
+  assert.deepEqual(parseHealth(text, b), { sleep: [{ day: b, mins: 420 }], steps: [{ day: b, n: 1600 }], floors: [] });
   assert.equal(minutesBetween('23:15', '07:00'), 465);
 });
 
@@ -737,4 +737,152 @@ test('several settings are saved in one write', async () => {
   const store = createStore({ getItem: () => null, setItem: () => { writes += 1; } }, () => 5);
   assert.ok(store.setAll([['med-a', 1], ['med-b', 2]]));
   assert.deepEqual([writes, store.state.settings['med-a'].v, store.state.settings['med-b'].v], [1, 1, 2]);
+});
+
+test('reminders: month ends stay at the month end, overdue waits, one can be moved', async () => {
+  const r = await import('../js/reminders.js');
+  const rem = { id: 'a', name: 'Rent', category: 'Bills', amount: '', date: '2027-01-31', time: '09:00', repeat: 'month', before: 0 };
+  assert.deepEqual([0, 1, 2, 3].map((n) => r.occurrence(rem, n)), ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+  assert.equal(r.occurrence({ ...rem, date: '2028-01-31' }, 1), '2028-02-29');
+  assert.equal(r.occurrence({ ...rem, date: '2028-02-29', repeat: 'year' }, 1), '2029-02-28');
+  const s = createStore(memory());
+  s.set('remind-a', { id: 'a', versions: [{ ...rem, from: '2027-01-01' }] });
+  const open = (day) => r.openReminders(s.state, d.settingsOf(s.state), day).map((x) => [x.occ, x.moved]);
+  assert.deepEqual(open('2027-01-30'), []);
+  assert.deepEqual(open('2027-03-05'), [['2027-01-31', null]], 'overdue stays');
+  s.put('2027-03-05', r.markId('a', '2027-01-31'), { status: 'done' });
+  assert.deepEqual(open('2027-03-05'), [['2027-02-28', null]]);
+  s.put('2027-03-05', r.markId('a', '2027-02-28'), { moved: '2027-03-06' });
+  assert.deepEqual(open('2027-03-05'), []);
+  assert.deepEqual(open('2027-03-06'), [['2027-02-28', '2027-03-06']]);
+});
+
+test('squats: split over morning and evening, none where circuit A has them; all squat moves count', async () => {
+  const s = createStore(memory());
+  const reps = (day, id) => sum(buildSession(s.state, day, id).steps.filter((x) => x.move === 'squat').map((x) => x.reps));
+  assert.deepEqual([reps('2027-01-04', 'morning'), reps('2027-01-05', 'evening'), reps('2027-01-06', 'morning'), reps('2027-01-06', 'calisthenics')], [15, 15, 0, 45]);
+  ['squat', 'plie', 'swingSquat', 'chairSquat', 'lunge'].forEach((move, i) => s.put('2027-01-05', `set-${i}`, { move, reps: 5 }));
+  assert.equal(d.squatsOn(s.state, '2027-01-05'), 20);
+});
+
+test('floors: two sources are not added twice', async () => {
+  const { parseHealth } = await import('../js/body.js');
+  const at = (x) => `2027-01-05T${x}:00Z`;
+  const text = [`floors 3 ${at('09:00')} ${at('09:05')} Watch`, `floors 2 ${at('09:00')} ${at('09:05')} iPhone`, `floors 4 ${at('11:00')} ${at('11:05')} iPhone`].join('\n');
+  assert.deepEqual(parseHealth(text, '2027-01-06').floors, [{ day: '2027-01-05', n: 7 }]);
+});
+
+test('blood pressure: limits and the edge of the warning', async () => {
+  const p = await import('../js/pressure.js');
+  assert.equal(p.veryHigh(p.cleanPressure({ sys: 179, dia: 119 })), false);
+  assert.equal(p.veryHigh(p.cleanPressure({ sys: 180, dia: 80 })), true);
+  assert.ok(p.cleanPressure({ sys: 120, dia: 120 }).error);
+  assert.equal(p.cleanPressure({ sys: 120, dia: 80, pulse: '' }).pulse, null);
+});
+
+test('burn: with a weight, without one, and off for risk answers', async () => {
+  const b = await import('../js/burn.js');
+  const s = createStore(memory()), sets = [{ move: 'squat', reps: 100 }];
+  assert.equal(b.burnWeight(s.state).kg, null);
+  s.put('2027-01-05', 'weight', { kg: 80 });
+  assert.equal(b.burnWeight(s.state).kg, 80);
+  assert.ok(b.burn(sets, 80).total > b.burn(sets, 60).total && b.burn(sets, 60).total > 0);
+  s.set('health', { pregnant: true });
+  assert.equal(b.burnWeight(s.state), null);
+});
+
+test('letter: no days, two days and a full week, never over 120 words', async () => {
+  const { letter, letterText, letterOnHome } = await import('../js/letter.js');
+  const s = createStore(memory()), short = (x) => assert.ok(letterText(x).split(/\s+/).length <= 120);
+  const empty = letter(s.state, '2027-01-11');
+  for (const day of ['2027-01-04', '2027-01-05']) s.put(day, 'water-a', { ml: 500 });
+  assert.deepEqual(letter(s.state, '2027-01-11'), empty, 'two days get the short letter');
+  for (let i = 4; i <= 10; i++) {
+    const day = c.addDays('2027-01-01', i - 1);
+    s.put(day, 'set-a', { move: 'pushup', reps: 20 });
+    s.put(day, 'sleep', { mins: 390 });
+  }
+  const full = letter(s.state, '2027-01-10');
+  assert.match(letterText(full), /7 days out of 7.*140 push-ups.*6\.5 hours.*go to bed/);
+  short(empty); short(full);
+  assert.deepEqual([letterOnHome('2027-01-10', '17:59'), letterOnHome('2027-01-10', '18:00'), letterOnHome('2027-01-11', '07:00'), letterOnHome('2027-01-12', '19:00')], [false, true, true, false]);
+});
+
+test('gentle version: no floor move, no breath hold, no long fast', async () => {
+  const floor = ['pushup', 'inclinePushup', 'widePushup', 'closePushup', 'inclineClosePushup', 'kneePushup', 'plank', 'sidePlank', 'bridge', 'deadBug', 'bicycle', 'climber',
+    'wPull', 'innerThigh', 'pike', 'hollow', 'hipFlexor', 'deepSquat', 'hipSwitch', 'backTurn', 'kneeFlow', 'legsUp', 'lunge'];
+  const s = createStore(memory());
+  s.set('gentle', true);
+  for (let i = 4; i <= 10; i++) {
+    const day = c.addDays('2027-01-01', i - 1), ids = c.schedule(d.settingsOf(s.state), day).map((x) => x.id);
+    assert.ok(!ids.some((x) => ['calisthenics', 'dance', 'flow', 'stretch'].includes(x)));
+    for (const id of [...ids, 'tired', 'break']) {
+      for (const step of buildSession(s.state, day, id)?.steps || []) assert.ok(!floor.includes(step.move), `${id} ${step.move}`);
+    }
+  }
+  const flags = c.flagsOf(d.settingsOf(s.state));
+  assert.ok(flags.noHold && flags.noLong);
+});
+
+test('friend message holds only what is ticked', async () => {
+  const f = await import('../js/friends.js');
+  const s = createStore(memory());
+  s.put('2027-01-05', 'weight', { kg: 70 });
+  s.put('2027-01-05', 'set-a', { move: 'pushup', reps: 12 });
+  assert.equal(f.shareText(s.state, '2027-01-05', f.HELLOS[0], []), f.HELLOS[0]);
+  assert.equal(f.shareText(s.state, '2027-01-05', f.HELLOS[1], ['pushups']), `${f.HELLOS[1]}\nPush-ups: 12`);
+});
+
+test('version 21, faults of the hunt', async () => {
+  const r = await import('../js/reminders.js'), m = await import('../js/dated.js'), b = await import('../js/burn.js'), h2 = await import('../js/habits.js'), f = await import('../js/friends.js');
+  // Calendar: an early notice and one at the time itself; a date already answered is left out.
+  const base = { name: 'Rent', category: 'Bills', amount: '', date: '2027-01-05', time: '09:00', repeat: 'month', before: 3 };
+  const s = createStore(memory());
+  s.set('remind-x', m.withVersion({ id: 'x', versions: [] }, base, '2027-01-01'));
+  const ics = c.buildICS(d.settingsOf(s.state), 'https://a/', '2027-01-02');
+  const event = ics.split('BEGIN:VEVENT').find((x) => x.includes('remind-x'));
+  assert.ok(event.includes('START:-P3D') && event.includes('START:PT0M') && event.includes('DTSTART:20270105'));
+  s.put('2027-01-02', r.markId('x', '2027-01-05'), { status: 'done' });
+  assert.ok(c.buildICS(d.settingsOf(s.state), 'https://a/', '2027-01-02', r.marksOf(s.state)).includes('DTSTART:20270205'));
+  // Put off to tomorrow: the calendar rings on that day too, also when it is made then, and a single one is not lost.
+  const p = createStore(memory());
+  p.set('remind-y', m.withVersion({ id: 'y', versions: [] }, { ...base, repeat: 'once', before: 0 }, '2027-01-01'));
+  p.put('2027-01-05', r.markId('y', '2027-01-05'), { moved: '2027-01-06' });
+  for (const from of ['2027-01-05', '2027-01-06']) {
+    const file = c.buildICS(d.settingsOf(p.state), 'https://a/', from, r.marksOf(p.state));
+    assert.ok(file.includes('remind-y-moved') && file.includes('DTSTART:20270106T0900') && !file.includes('DTSTART:20270105T0900'), from);
+  }
+  // A daily one has no early notice, a weekly one three days at most.
+  assert.equal(r.cleanReminder({ ...base, repeat: 'day', before: 7 }, '2027-01-01').before, 0);
+  assert.equal(r.cleanReminder({ ...base, repeat: 'week', before: 7 }, '2027-01-01').before, 3);
+  // Each side counts double, also in old records.
+  assert.equal(b.secondsOf({ move: 'lunge', reps: 10 }), 2 * b.secondsOf({ move: 'squat', reps: 10 }));
+  // Only one strength set in the plan gets the whole squat goal.
+  const one = createStore(memory());
+  one.set('squatGoal', 30);
+  const plan = await import('../js/plan.js');
+  const set = plan.changePlan(d.settingsOf(one.state), 'usual', 'evening', { on: false }, '2027-01-05');
+  one.set(set.key, set.value);
+  if (!c.schedule(d.settingsOf(one.state), '2027-01-05').some((x) => x.id === 'evening')) {
+    const { squatShare } = await import('../js/sessions.js');
+    assert.equal(squatShare(one.state, '2027-01-05', 'morning'), 30);
+  } else assert.fail('the evening set should be off');
+  // The gentle switch leaves older days as they were.
+  const g = createStore(memory());
+  g.put('2027-01-05', 'set-a', { move: 'pushup', reps: 20 });
+  g.setAll(c.switchGentle(d.settingsOf(g.state), true, '2027-01-06'));
+  g.put('2027-01-06', 'set-b', { move: 'wallPushup', reps: 20 });
+  assert.equal(h2.habitDay(g.state, '2027-01-05', '2027-01-07').pushups.is, 'part');
+  assert.equal(h2.habitDay(g.state, '2027-01-06', '2027-01-07').pushups.is, 'done');
+  // Gentle with one strength set: its own goal can be reached, and sit-to-stands come 15 at a time.
+  one.setAll(c.switchGentle(d.settingsOf(one.state), true, '2027-01-04'));
+  one.put('2027-01-05', 'set-c', { move: 'wallPushup', reps: 10 });
+  assert.equal(h2.habitDay(one.state, '2027-01-05', '2027-01-06').pushups.is, 'done');
+  // No squat day is missed before the goal existed.
+  const old = createStore(memory());
+  old.put('2026-12-20', 'water-a', { ml: 300 });
+  assert.equal(h2.habitDay(old.state, '2026-12-22', '2026-12-29').squats.is, 'free');
+  // The friend message never sends an old weight as today's.
+  old.put('2026-12-20', 'weight', { kg: 70 });
+  assert.match(f.shareText(old.state, '2026-12-29', f.HELLOS[0], ['weight']), /Weight: not noted/);
 });

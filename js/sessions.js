@@ -1,6 +1,6 @@
 // Turns a session id into the list of steps the player walks through. Pure.
 import { LIB } from './library.js';
-import { pushupPlan, plankPlan, circuitFor, CIRCUITS, weekday, healthFlags, daysBetween } from './core.js';
+import { gentleOn, schedule, pushupPlan, plankPlan, circuitFor, CIRCUITS, weekday, healthFlags, daysBetween } from './core.js';
 import { settingsOf, latestTest, plankCleanDays, circuitLevel, entry, allDays, testHistory, ofKind } from './data.js';
 
 const step = (move, extra) => ({ move, mode: extra.reps ? 'reps' : 'time', side: '', rest: 20, ...extra });
@@ -13,17 +13,34 @@ export function inLongFast(state, day) {
 }
 
 export function pushupsFor(state, day) {
+  const gentle = gentleOn(settingsOf(state), day);
   const pain = allDays(state).filter((d) => d <= day && entry(state, d, 'pain')).at(-1);
-  return pushupPlan({
+  const plan = pushupPlan({
     test: latestTest(state, 'pushup')?.value ?? 6,
     base: testHistory(state, 'pushup')[0]?.day || day,
     date: day,
     painUntil: pain ? entry(state, pain, 'pain').until : null,
     easyDay: weekday(day) === 0 || inLongFast(state, day),
   });
+  if (!gentle) return plan;
+  // Gentle: ten wall push-ups a time, five when it hurts or on an easy day.
+  const n = plan.pain || weekday(day) === 0 || inLongFast(state, day) ? 5 : 10;
+  return { ...plan, variation: 'wallPushup', setSize: n, rest: 30, target: 2 * n, morning: { reps: n, sets: [n] }, evening: { reps: n, sets: [n] } };
 }
 
 export const plankFor = (state, day) => plankPlan({ best: latestTest(state, 'plank')?.value ?? 20, cleanDays: plankCleanDays(state, day) });
+
+// Half of the squat goal goes to each strength set. A circuit A day brings its own squats.
+export function squatShare(state, day, part) {
+  const s = settingsOf(state);
+  if (s.restDays.includes(weekday(day))) return 0;
+  const plan = schedule(s, day).map((i) => i.id), sets = ['morning', 'evening'].filter((x) => plan.includes(x));
+  const own = (circuitFor(day) || 'A') === 'A' && plan.includes('calisthenics')
+    ? circuit(state, day, 'A').filter((x) => x.move === 'squat').reduce((a, x) => a + x.reps, 0) : 0;
+  const left = Math.max(0, s.squatGoal - own);
+  if (sets.length === 1 && sets[0] === part) return left; // the only set of the day takes it all
+  return part === 'morning' ? Math.ceil(left / 2) : Math.floor(left / 2);
+}
 
 function strength(state, day, part) {
   const p = pushupsFor(state, day);
@@ -32,9 +49,35 @@ function strength(state, day, part) {
   const steps = p[part].sets.map((reps, i) => step(pair[i % 2], { reps, rest: p.rest, label: `${i % 2 ? 'Triceps' : 'Chest'}, set ${i + 1} of ${p[part].sets.length}` }));
   const plank = plankFor(state, day);
   plank.sets.forEach((secs, i) => steps.push(step('plank', { secs, rest: plank.rest, label: `Plank ${i + 1} of ${plank.sets.length}` })));
+  const squats = squatShare(state, day, part);
+  if (squats) steps.push(step('squat', { reps: squats, rest: 30, label: 'Squats' }));
   for (let i = 1; i <= 3; i++) steps.push(step('calfRaise', { reps: 20, rest: 20, label: `Calf raise set ${i} of 3` }));
   return steps;
 }
+
+// Chair and standing work beside a steady chair: nothing on the floor, no breath held.
+// With one strength set in the plan, the gentle day asks for one set.
+export function pushGoal(state, day) {
+  const s = settingsOf(state), goal = pushupsFor(state, day).target;
+  return gentleOn(s, day) && schedule(s, day).filter((i) => ['morning', 'evening'].includes(i.id)).length === 1 ? goal / 2 : goal;
+}
+function gentleStrength(state, day, part) {
+  const p = pushupsFor(state, day), squats = squatShare(state, day, part);
+  return [
+    // Never more than 15 in one go.
+    ...Array.from({ length: Math.ceil(squats / 15) }, (_, i) => step('chairSquat', { reps: Math.min(15, squats - 15 * i), rest: 30, label: 'Use a steady chair' })),
+    step('wallPushup', { reps: p[part].reps, rest: 30 }),
+    step('march', { secs: 60, label: 'Beside the chair' }),
+    step('calfRaise', { reps: 10, label: 'Hold on to the chair' }),
+    ...sided('heelToe', { secs: 20, label: 'Hand on the counter' }),
+    ...sided('oneLeg', { secs: 10, label: 'Hand on the counter' }),
+    step('bellyBreath', { secs: 60, rest: 0 }),
+  ];
+}
+const gentleMobility = () => [step('march', { secs: 120 }), step('chestOpener', { reps: 10 }), step('neck', { secs: 60 })];
+const GENTLE_BREAKS = ['march', 'chestOpener', 'twist', 'neck', 'calfRaise', 'chairSquat'];
+
+export const breakMoves = (s) => (s.gentle ? GENTLE_BREAKS : BREAK_MOVES);
 
 const mobility = () => [step('march', { secs: 120 }), step('chestOpener', { reps: 10 }), ...sided('hipFlexor', { secs: 30 }), step('neck', { secs: 60 })];
 
@@ -107,7 +150,7 @@ export const EYE_STEPS = [
   { name: 'Follow the dot', secs: 20, how: 'Keep your head still and move only your eyes.', say: 'Look at the screen. Follow the dot, with your head still.', dot: 'round' },
   { name: 'Close and rest', secs: 15, how: 'Eyes closed, shoulders down, breathe out slowly.', say: 'Close your eyes and rest. Drop your shoulders.' },
 ];
-export const BREAK_MOVES = ['march', 'chestOpener', 'twist', 'soleus', 'hops', 'neck', 'chairTap', 'hipFlexor', 'armSwing', 'calfRaise'];
+export const BREAK_MOVES = ['march', 'chestOpener', 'twist', 'soleus', 'hops', 'neck', 'chairTap', 'hipFlexor', 'armSwing', 'calfRaise', 'squat'];
 const breakStep = (move) => step(move, LIB[move].mode === 'time' ? { secs: 60 } : { reps: 10 });
 
 // Returns {id, title, steps} or null when the id is not a movement session.
@@ -115,7 +158,7 @@ export function buildSession(state, day, id, turn = 0) {
   const s = settingsOf(state);
   const rest = s.restDays.includes(weekday(day));
   if (id === 'morning' || id === 'evening') {
-    return { id, title: `${id === 'morning' ? 'Morning' : 'Evening'} ${rest ? 'mobility' : 'strength'}`, steps: rest ? mobility() : strength(state, day, id) };
+    return { id, title: `${id === 'morning' ? 'Morning' : 'Evening'} ${rest ? 'mobility' : 'strength'}`, steps: rest ? (s.gentle ? gentleMobility() : mobility()) : (s.gentle ? gentleStrength : strength)(state, day, id) };
   }
   if (id === 'calisthenics') {
     const letter = circuitFor(day) || 'A';
@@ -129,6 +172,7 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'dance') return { id, title: 'Dance', steps: s.figure === 'man' ? danceMan() : dance() };
   if (id === 'flow') return { id, title: 'Body flow', steps: flow() };
   if (id === 'stretch') return { id, title: 'Evening stretch', steps: stretch() };
-  if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(BREAK_MOVES[turn % BREAK_MOVES.length])] };
+  const breaks = breakMoves(s);
+  if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(breaks[turn % breaks.length])] };
   return null;
 }

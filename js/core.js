@@ -8,6 +8,7 @@ const dayNum = (s) => { const [y, m, d] = s.split('-').map(Number); return Math.
 
 import { medsOn, medsAt, medTitle } from './meds.js';
 import { activities, planFor, usualPlan } from './plan.js';
+import { remindersAt, nextOccurrence, movedTo, ruleFor } from './reminders.js';
 
 export const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const addDays = (s, n) => new Date((dayNum(s) + n) * DAY_MS).toISOString().slice(0, 10);
@@ -130,7 +131,7 @@ export const DEFAULTS = {
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
   tiles: null, weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
-  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, breathTone: 'off', breathTech: 'calm', breathMins: {}, breathOwn: [], sitMins: 15, sitSound: 'pad', sitMusic: 'youtube', sitVoice: true, cycleUsual: null, breathHolds: null, toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
+  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, squatGoal: 30, floorGoal: 10, gentle: false, breathTone: 'off', breathTech: 'calm', breathMins: {}, breathOwn: [], sitMins: 15, sitSound: 'pad', sitMusic: 'youtube', sitVoice: true, cycleUsual: null, breathHolds: null, toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
   health: {},
 };
 
@@ -138,11 +139,20 @@ export const hhmmOf = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(
 export const withDefaults = (s) => ({ ...DEFAULTS, ...s });
 export const healthFlags = (h = {}) => ({
   noFast: !!(h.under18 || h.pregnant || h.diabetes || h.eating),
-  noHold: !!(h.pregnant || h.heart || h.lung || h.epilepsy || h.fainting),
-  noLong: !!(h.under18 || h.pregnant || h.diabetes || h.eating || h.heart || h.epilepsy || h.fainting || h.organ || h.cancer),
+  noHold: !!(h.gentle || h.pregnant || h.heart || h.lung || h.epilepsy || h.fainting),
+  noLong: !!(h.gentle || h.under18 || h.pregnant || h.diabetes || h.eating || h.heart || h.epilepsy || h.fainting || h.organ || h.cancer),
   noWeight: !!(h.under18 || h.pregnant || h.eating),
   noLymph: !!(h.clot || h.infection || h.organ || h.cancer),
 });
+
+// The gentle version on a given day. The log holds every switch, so older days keep the plan they had.
+export const gentleOn = (s, day) => (s.gentleLog || []).filter((x) => x.from <= day).at(-1)?.on ?? !!s.gentle;
+export function switchGentle(s, on, today) {
+  const log = s.gentleLog?.length ? s.gentleLog : [{ from: '0000-00-00', on: !!s.gentle }];
+  return [['gentle', on], ['gentleLog', [...log.filter((x) => x.from !== today), { from: today, on }]]];
+}
+// The gentle version also leaves out breath holds and long fasts; it is not stored among the health answers.
+export const flagsOf = (s) => healthFlags(s.gentle ? { ...s.health, gentle: true } : s.health);
 
 export function eatingWindow(s) {
   if (s.fastPlan === 'own' || s.fastPlan === '5:2') return { start: s.eatStart, end: s.eatEnd };
@@ -291,7 +301,7 @@ const firstDay = (from, days) => {
   return d;
 };
 
-function vevent({ uid, title, time, minutes, days, url, from, until = '' }) {
+function vevent({ uid, title, time, minutes, days, url, from, until = '', rule, early = 0 }) {
   const day = firstDay(from, days);
   const end = toMin(time) + minutes;
   return [
@@ -300,15 +310,12 @@ function vevent({ uid, title, time, minutes, days, url, from, until = '' }) {
     `DTSTAMP:${from.replace(/-/g, '')}T000000Z`,
     `DTSTART:${stamp(day, time)}`,
     `DTEND:${stamp(end >= 1440 ? addDays(day, 1) : day, fromMin(end))}`,
-    `${days ? `RRULE:FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(',')}` : 'RRULE:FREQ=DAILY'}${until ? `;UNTIL=${until.replace(/-/g, '')}T235959` : ''}`,
+    ...(rule === '' ? [] : [rule || `${days ? `RRULE:FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(',')}` : 'RRULE:FREQ=DAILY'}${until ? `;UNTIL=${until.replace(/-/g, '')}T235959` : ''}`]),
     `SUMMARY:${escapeText(title)}`,
     `DESCRIPTION:${escapeText(`On the iPhone, open Daily Coach from its icon. On the computer: ${url}`)}`,
     `URL:${url}`,
-    'BEGIN:VALARM',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeText(title)}`,
-    'TRIGGER;RELATED=START:PT0M',
-    'END:VALARM',
+    // An early notice comes as well as the one at the time itself.
+    ...[...(early ? [`-P${early}D`] : []), 'PT0M'].flatMap((at) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(title)}`, `TRIGGER;RELATED=START:${at}`, 'END:VALARM']),
     'END:VEVENT',
   ];
 }
@@ -316,7 +323,7 @@ function vevent({ uid, title, time, minutes, days, url, from, until = '' }) {
 const calendar = (name, events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//daily-coach//EN', 'CALSCALE:GREGORIAN',
   `X-WR-CALNAME:${escapeText(name)}`, ...events.flat(), 'END:VCALENDAR'].map(foldLine).join('\r\n') + '\r\n';
 
-export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
+export function buildICS(settings, baseUrl, from = dateKey(new Date()), marks = {}) {
   const s = withDefaults(settings);
   const flags = healthFlags(s.health);
   const win = eatingWindow(s);
@@ -348,6 +355,12 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   for (const m of medsAt(s, from)) {
     if (m.until && firstDay(from, m.days) > m.until) continue;
     for (const { k, time } of m.slots) events.push(vevent({ uid: `med-${m.id}-${k}`, title: medTitle(m), time, minutes: 5, days: m.days.length === 7 ? null : m.days, url: baseUrl, from, until: m.until }));
+  }
+  for (const r of remindersAt(s, from)) {
+    const day = nextOccurrence(r, from, marks);
+    const later = movedTo(r, from, marks), base = { title: r.amount ? `${r.name}, ${r.amount}` : r.name, time: r.time, minutes: 10, days: null, url: `${baseUrl}#/reminders` };
+    if (day) events.push(vevent({ ...base, uid: `remind-${r.id}`, from: day, rule: ruleFor(r), early: r.before }));
+    if (later) events.push(vevent({ ...base, uid: `remind-${r.id}-moved`, from: later, rule: '' }));
   }
   return calendar('Daily Coach', events);
 }

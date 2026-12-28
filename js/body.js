@@ -1,13 +1,15 @@
-// Sleep and steps out of the lines the iPhone shortcut writes. Pure: text in, plain values out.
+// Sleep, steps and floors out of the lines the iPhone shortcut writes. Pure: text in, plain values out.
 //   sleep Core 2026-12-30T23:10:00+08:00 2026-12-31T00:40:00+08:00
 //   steps 420 2026-12-30T09:10:00+08:00 2026-12-30T09:20:00+08:00 Apple Watch
+//   floors 2 2026-12-30T09:10:00+08:00 2026-12-30T09:12:00+08:00 Apple Watch
 import { dateKey } from './core.js';
 
-const LINE = /^\s*(sleep|steps)\s+(.*?)\s*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)\s+(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)\s*(.*)$/i;
+export const floorsText = (n) => `${n} ${n === 1 ? 'floor' : 'floors'}`;
+const LINE = /^\s*(sleep|steps|floors)\s+(.*?)\s*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)\s+(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)\s*(.*)$/i;
 const HOUR = 3600000, SLOT = 600000;
 
 export function parseHealth(text, today) {
-  const nights = {}, slots = {};
+  const nights = {}, counts = { steps: {}, floors: {} };
   for (const line of String(text).split('\n')) {
     const m = LINE.exec(line);
     if (!m) continue;
@@ -20,6 +22,7 @@ export function parseHealth(text, today) {
     } else {
       const n = Number(m[2].replace(/[^\d.,]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'));
       if (!(n > 0 && n < 100000)) continue;
+      const slots = counts[m[1].toLowerCase()];
       // Phone and watch count the same walk, so for every ten minutes only the higher one counts.
       for (let t = Math.floor(a / SLOT) * SLOT; t <= b; t += SLOT) {
         const part = a === b ? 1 : (Math.min(b, t + SLOT) - Math.max(a, t)) / (b - a);
@@ -34,9 +37,10 @@ export function parseHealth(text, today) {
     for (const [a, b] of list.sort((x, y) => x[0] - y[0])) { ms += Math.max(0, b - Math.max(a, end)); end = Math.max(end, b); }
     return { day, mins: Math.round(ms / 60000) };
   });
-  const steps = Object.entries(slots).map(([day, list]) => ({ day, n: Math.round(Object.values(list).reduce((s, x) => s + Math.max(...Object.values(x)), 0)) }));
+  const total = (slots) => Object.entries(slots).map(([day, list]) => ({ day, n: Math.round(Object.values(list).reduce((s, x) => s + Math.max(...Object.values(x)), 0)) }));
+  const steps = total(counts.steps), floors = total(counts.floors);
   const ok = (x) => x.day <= today;
-  return { sleep: sleep.filter((x) => ok(x) && x.mins >= 10 && x.mins <= 1080), steps: steps.filter((x) => ok(x) && x.n <= 100000) };
+  return { sleep: sleep.filter((x) => ok(x) && x.mins >= 10 && x.mins <= 1080), steps: steps.filter((x) => ok(x) && x.n <= 100000), floors: floors.filter((x) => ok(x) && x.n <= 500) };
 }
 
 // Bed and wake time typed by hand.

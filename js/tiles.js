@@ -1,17 +1,17 @@
 // The dashboard tiles: what each one shows. Pure: state in, plain values out. Every tile has something to show on the first day.
-import { fastState, eatingWindow, healthFlags, dateKey, weightTrend, schedule, addDays, hhmmOf } from './core.js';
-import { settingsOf, waterToday, pushupsOn, ofKind, weights, entry, breathResults, statusOf, dayRecord } from './data.js';
+import { fastState, eatingWindow, flagsOf, dateKey, weightTrend, schedule, addDays, hhmmOf } from './core.js';
+import { settingsOf, waterToday, pushupsOn, squatsOn, ofKind, weights, entry, breathResults, statusOf, dayRecord } from './data.js';
 import { plankOn, habitDay } from './habits.js';
-import { pushupsFor, plankFor } from './sessions.js';
+import { pushGoal, plankFor } from './sessions.js';
 import { activeQuits, quitState, since } from './quit.js';
 import { eaten, foodOn, foodPlan, foodBlocked } from './food.js';
 import { longState } from './longfast.js';
-import { hm } from './body.js';
+import { hm, floorsText } from './body.js';
 import { ownHabits, ownState } from './own.js';
 import { cycleState } from './cycle.js';
 
 export const TILES = {
-  pushups: 'Push-ups', water: 'Water', eyes: 'Computer breaks', fast: 'Fasting', weight: 'Weight', food: 'Food', steps: 'Steps', sleep: 'Sleep',
+  pushups: 'Push-ups', squats: 'Squats', water: 'Water', eyes: 'Computer breaks', fast: 'Fasting', weight: 'Weight', food: 'Food', steps: 'Steps', stairs: 'Stairs', sleep: 'Sleep',
   plank: 'Plank', breath: 'Breath hold', kegel: 'Kegels', quit: 'Quit a habit', habits: 'My habits', meditate: 'Meditation', med: 'Medicine', period: 'Period',
 };
 export const DEFAULT_TILES = ['pushups', 'water', 'eyes', 'fast', 'weight', 'food', 'steps', 'sleep'];
@@ -22,8 +22,12 @@ const span = (mins) => `${Math.floor(mins / 60)} h ${Math.floor(mins % 60)} min`
 
 const SHOW = {
   pushups(st, day) {
-    const n = pushupsOn(st, day), goal = pushupsFor(st, day).target;
+    const n = pushupsOn(st, day), goal = pushGoal(st, day);
     return { value: `${n} of ${goal}`, sub: n >= goal ? 'Done for today' : `${goal - n} left today`, share: part(n, goal), href: '#/do/morning' };
+  },
+  squats(st, day, now, set) {
+    const n = squatsOn(st, day), goal = set.squatGoal;
+    return { value: goal ? `${n} of ${goal}` : String(n), sub: !goal ? 'No goal set' : n >= goal ? 'Done for today' : `${goal - n} left today`, share: goal ? part(n, goal) : null, href: '#/do/morning' };
   },
   water(st, day, now, set) {
     const ml = waterToday(st, day);
@@ -61,6 +65,10 @@ const SHOW = {
   steps(st, day, now, set) {
     const n = entry(st, day, 'steps')?.n;
     return { value: n ? num(n) : 'Not yet', sub: `Goal ${num(set.stepGoal)}`, share: part(n || 0, set.stepGoal), href: '#/body' };
+  },
+  stairs(st, day, now, set) {
+    const n = entry(st, day, 'floors')?.n;
+    return { value: n ? floorsText(n) : 'Not yet', sub: `Goal ${set.floorGoal}`, share: part(n || 0, set.floorGoal), href: '#/body' };
   },
   sleep(st, day, now, set) {
     const m = entry(st, day, 'sleep')?.mins;
@@ -110,7 +118,7 @@ export function chosen(st) {
 }
 
 export function tiles(st, now) {
-  const set = settingsOf(st), flags = healthFlags(set.health), day = dateKey(now);
+  const set = settingsOf(st), flags = flagsOf(set), day = dateKey(now);
   return chosen(st).map((id) => { const x = SHOW[id](st, day, now, set, flags); return x && { id, name: TILES[id], share: null, ...x }; }).filter(Boolean);
 }
 

@@ -2,7 +2,8 @@
 import { h, button, clock, keepAwake } from '../ui.js';
 import { dateKey } from '../core.js';
 import { ofKind } from '../data.js';
-import { EYE_STEPS, BREAK_MOVES } from '../sessions.js';
+import { EYE_STEPS, breakMoves } from '../sessions.js';
+import { settingsOf } from '../data.js';
 import { LIB } from '../library.js';
 import { beep, hush, say, signal } from '../sound.js';
 
@@ -38,7 +39,7 @@ export function eyes(root, ctx, [turn]) {
   }
 
   function store() {
-    const ok = ctx.store.put(day, `eyes-${Date.now()}`, { n: EYE_STEPS.length }), move = LIB[BREAK_MOVES[n % BREAK_MOVES.length]].name;
+    const ok = ctx.store.put(day, `eyes-${Date.now()}`, { n: EYE_STEPS.length }), moves = breakMoves(settingsOf(ctx.store.state)), move = LIB[moves[n % moves.length]].name;
     panel.replaceChildren(h('h2', null, 'Eyes done. Now get up.'), h('p', null, `One minute away from the chair: ${move}.`),
       ok ? '' : h('p', { class: 'warn', role: 'alert' }, ctx.store.lastError),
       button('Show me the move', () => ctx.go(`#/do/break/${n}`), 'primary big'), button('Back to today', () => ctx.go('#/'), 'plain'));

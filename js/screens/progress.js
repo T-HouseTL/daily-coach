@@ -1,10 +1,13 @@
 import { h, button, field, section, icon } from '../ui.js';
 import { dateKey, mondayOf, addDays, healthFlags } from '../core.js';
-import { settingsOf, testHistory, breathMedian, breathResults, allDays, entry } from '../data.js';
+import { settingsOf, testHistory, breathMedian, breathResults, allDays } from '../data.js';
 import { habitTable, goals } from '../habits.js';
 import { PERIODS, review } from '../periods.js';
 import { trend } from './trend.js';
 import { weekChart } from './weekchart.js';
+import { sizeSection } from './sizes.js';
+import { burn, burnWeight, setsBetween, aboutText, NO_WEIGHT, ESTIMATE } from '../burn.js';
+import { LIB } from '../library.js';
 
 const short = (day) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -82,11 +85,21 @@ export function progress(root, ctx) {
   const day = dateKey(new Date());
   root.append(h('h1', null, 'Progress'));
   if (allDays(st).length) root.append(section('Your week', weekChart(st, day)));
+  root.append(h('p', { class: 'planlink' }, h('a', { href: '#/letter' }, 'A letter about your week')));
   root.append(section('Goals', goalsTable(st, day)));
   const box = section('Habits and numbers');
   const draw = () => box.replaceChildren(box.firstChild, ...(allDays(st).length ? periodBlock(ctx, day, draw) : [h('p', null, 'Nothing recorded yet. Finish something on Today and it shows here.')]));
   draw();
   root.append(box);
+
+  const who = burnWeight(st);
+  const sets = who ? setsBetween(st, mondayOf(day), day) : [];
+  if (sets.length) {
+    const week = who.kg ? burn(sets, who.kg) : null;
+    root.append(section('Burned this week', ...(week ? [h('p', { class: 'num' }, aboutText(week.total)),
+      h('ul', { class: 'rows' }, Object.entries(week.moves).sort((a, b) => b[1] - a[1]).map(([move, kcal]) => h('li', null, h('span', { class: 'grow' }, LIB[move].name), h('span', null, aboutText(kcal))))),
+      h('p', { class: 'quiet' }, ESTIMATE)] : [h('p', null, NO_WEIGHT)])));
+  }
 
   for (const [kind, title, unit] of [['pushup', 'Push-up tests', 'clean'], ['plank', 'Plank tests', 's']]) {
     const list = testHistory(st, kind).slice().reverse();
@@ -94,23 +107,12 @@ export function progress(root, ctx) {
       ? h('ul', { class: 'rows' }, list.map((x) => h('li', null, h('span', { class: 'grow' }, short(x.day)), h('span', null, x.guess ? `${x.value}, starting value` : `${x.value} ${unit}`))))
       : h('p', null, 'No test yet. Add one below.')));
   }
-  root.append(section('New test', testForm(ctx)));
+  if (!settingsOf(st).gentle) root.append(section('New test', testForm(ctx))); // the plank test is on the floor
 
   const count = breathResults(st).length;
   root.append(section('Breath hold', count
     ? h('p', null, `Usual first urge: ${Math.round(breathMedian(st))} s, from ${count === 1 ? 'one hold' : `the last ${Math.min(7, count)} holds`}.`)
     : h('p', null, 'No holds yet. Start on the Breathe screen.')));
 
-  const waists = allDays(st).map((d) => ({ d, cm: entry(st, d, 'waist')?.cm })).filter((x) => x.cm !== undefined).reverse();
-  const thisWeek = waists[0] && waists[0].d >= mondayOf(day);
-  const cm = h('input', { type: 'number', inputmode: 'decimal', min: 40, max: 250, step: 0.5 });
-  const note = h('p', { class: 'quiet', role: 'status' });
-  root.append(section('Waist, once a week',
-    waists.length ? h('ul', { class: 'rows' }, waists.slice(0, 12).map((x) => h('li', null, h('span', { class: 'grow' }, short(x.d)), h('span', null, `${x.cm} cm`)))) : h('p', null, 'Measure at the navel, after breathing out, in the morning.'),
-    thisWeek ? h('p', { class: 'quiet' }, 'Done for this week. Next on Monday.')
-      : h('div', null, field('Waist in cm', cm), button('Save waist', () => {
-        const v = Number(cm.value);
-        if (!(v >= 40 && v <= 250)) { note.textContent = 'Type a number between 40 and 250.'; return; }
-        if (!ctx.store.put(day, 'waist', { cm: v })) note.textContent = ctx.store.lastError;
-      }), note)));
+  root.append(sizeSection(ctx, day));
 }

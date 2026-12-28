@@ -1,6 +1,7 @@
-import { h, button, icon, hhmm, check } from '../ui.js';
+import { h, button, icon, hhmm, check, toast } from '../ui.js';
 import { schedule, dueNow, dateKey, daysBetween, addDays, toMin } from '../core.js';
 import { medsOpen } from '../meds.js';
+import { openReminders, whenText, doneWord, markId } from '../reminders.js';
 import { settingsOf, statusOf, dayRecord, waterLastHour, latestTest, allDays } from '../data.js';
 import { tiles, chosen, moved, week, TILES } from '../tiles.js';
 import { lastBackup, saveBackup } from '../backup.js';
@@ -10,6 +11,7 @@ import { weekChart } from './weekchart.js';
 import { ownHabits, ownState } from '../own.js';
 import { cycleState } from '../cycle.js';
 import { habitLine } from './habits.js';
+import { letterOnHome } from '../letter.js';
 
 let dayOpen = false;
 let moreOpen = false;
@@ -63,6 +65,18 @@ export function today(root, ctx) {
       button('Taken', () => answer([i], 'done'), '', { 'aria-label': `${i.title}: taken` }), button('Not taken', () => answer([i], 'dropped'), 'plain', { 'aria-label': `${i.title}: not taken` })))),
     doses.length > 1 ? button(`All ${doses.length} taken`, () => answer(doses, 'done'), 'primary') : null] : null,
     nextDose ? h('p', { class: 'quiet' }, `Next medicine at ${nextDose.time}: ${items.filter((i) => i.kind === 'med' && i.time === nextDose.time && !status[i.id]).map((i) => i.title).join('. ')}`) : null) : null;
+  // Reminders have their own quiet section and never take the place of medicine.
+  const note = (r, value) => {
+    if (Date.now() - answered < 900) return;
+    answered = Date.now();
+    if (!store.put(day, markId(r.id, r.occ), value)) toast(store.lastError);
+    else if (value.moved) toast('Moved to tomorrow. A calendar file you added before does not know this.');
+  };
+  const open = openReminders(st, set, day);
+  const reminders = open.length ? h('section', { class: 'doses' }, h('h2', null, 'Reminders'), h('ul', { class: 'rows' }, open.map((r) => h('li', null,
+    h('div', { class: 'grow' }, r.amount ? `${r.name}, ${r.amount}` : r.name, h('span', { class: 'quiet block-text' }, whenText(r, day))),
+    button(doneWord(r), () => note(r, { status: 'done' }), '', { 'aria-label': `${r.name}: ${doneWord(r).toLowerCase()}` }),
+    button('Tomorrow', () => note(r, { moved: addDays(day, 1) }), 'plain', { 'aria-label': `${r.name}: tomorrow` }))))) : null;
   const label = (item) => (isSession(item) ? 'Start' : item.kind === 'weigh' ? 'Type my weight' : item.kind === 'water' ? 'I drank it' : 'Done');
 
   const nextUp = due.current
@@ -81,7 +95,7 @@ export function today(root, ctx) {
   const today7 = week(st, day).at(-1);
   const arc = dayArc(items, status, toMin(hhmm(now)));
   const hero = h('section', { class: 'hero' },
-    h('img', { class: 'hero-photo', src: `./assets/still/${STILL[due.current && iconFor(due.current)] || 'march'}-${set.figure === 'woman' ? 'woman' : 'man'}.jpg`, alt: '' }),
+    h('img', { class: 'hero-photo', src: `./assets/still/${STILL[!set.gentle && due.current && iconFor(due.current)] || 'march'}-${set.figure === 'woman' ? 'woman' : 'man'}.jpg`, alt: '' }),
     h('div', { class: 'hero-day' }, drawArc(arc, `Your day until now. ${arc.dots.filter((d) => d.done).length} of ${arc.dots.length} times in the plan are done.`),
       h('div', { class: 'hero-count' }, h('span', null, today7.of ? `${today7.done} of ${today7.of}` : 'Day 1'),
         h('h1', null, `${today7.of ? 'habits done, ' : ''}${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`))),
@@ -123,7 +137,7 @@ export function today(root, ctx) {
   const tooMuch = waterLastHour(st, day, Date.now()) > 1000
     ? h('p', { class: 'warn', role: 'alert' }, 'More than 1 litre in the last hour. Slow down and wait before drinking more.') : null;
 
-  const test = latestTest(st, 'pushup');
+  const test = set.gentle ? null : latestTest(st, 'pushup');
   const retest = test && daysBetween(test.day, day) >= 14
     ? h('p', { class: 'note' }, 'Two weeks since your last test. ', h('a', { href: '#/progress' }, 'Test push-ups and plank again')) : null;
   const backup = !ctx.sync.on && allDays(st).length >= 7 && Date.now() - lastBackup(ctx) > 7 * 86400000
@@ -163,10 +177,14 @@ export function today(root, ctx) {
   const mineToo = h('section', null, h('h2', null, 'My habits'),
     own.length ? h('ul', { class: 'rows' }, own.slice(0, 6).map((x) => habitLine(ctx, x, day))) : null,
     h('a', { class: 'more-link', href: '#/habits' }, own.length ? 'All my habits, add another' : 'Add your own habit, for example reading'));
-  const links = h('section', null, h('h2', null, 'If you want'), h('ul', { class: 'rows links' }, [['meditate', 'sun', 'Meditate'], ['meds', 'done', 'Medicine reminders'],
+  const sunday = letterOnHome(day, hhmm(now)) ? h('p', { class: 'planlink' }, h('a', { href: '#/letter' }, 'A letter about your week')) : null;
+  const links = h('section', null, h('h2', null, 'If you want'), h('ul', { class: 'rows links' }, [['meditate', 'sun', 'Meditate'], ['meds', 'done', 'Medicine reminders'], ['reminders', 'week', 'Reminders'], ['pressure', 'progress', 'Blood pressure'], ['doctor', 'moves', 'For my doctor'], ['friends', 'today', 'Friends'],
     ...(set.figure === 'woman' || cycleState(st, day).day ? [['period', 'water', 'Period']] : []), ['quit', 'quit', 'Quit a habit']]
     .map(([to, pic, name]) => h('li', null, h('a', { href: `#/${to}` }, icon(pic, 22), name)))));
 
+  const careful = set.gentle && !set.gentleSeen
+    ? h('div', { class: 'note' }, h('p', null, 'Keep a hand near something steady. Stop with chest pain, dizziness or short breath, and ask your doctor before you start.'),
+      button('I understand', () => { store.set('gentleSeen', true); }, 'primary')) : null;
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const safari = ios && navigator.standalone === false
     ? h('section', { class: 'note card' }, h('h2', null, 'Put this on your Home Screen'),
@@ -174,10 +192,11 @@ export function today(root, ctx) {
 
   root.append(
     store.lastError ? h('p', { class: 'warn', role: 'alert' }, store.lastError) : '',
-    h('div', { class: 'cols' }, h('div', null, doses.length ? medicine : '', hero, tired || '', doses.length ? '' : medicine || '', next || '', missedLine || ''), h('div', null, safari || '', ctx.desk.panel(), easy || '', tooMuch || '')),
+    careful || '',
+    h('div', { class: 'cols' }, h('div', null, doses.length ? medicine : '', hero, tired || '', doses.length ? '' : medicine || '', reminders || '', next || '', missedLine || ''), h('div', null, safari || '', ctx.desk.panel(), easy || '', tooMuch || '')),
     h('div', { class: 'strip' }, tiles(st, now).map(tile)), change,
     h('div', { class: 'cols' },
       h('div', null, whole, h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), more),
-      h('div', null, mineToo, chart, links, retest || '', backup || '', syncLine || '')),
+      h('div', null, sunday || '', mineToo, chart, links, retest || '', backup || '', syncLine || '')),
   );
 }

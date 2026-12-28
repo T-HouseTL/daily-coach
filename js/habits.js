@@ -1,6 +1,8 @@
 // The habits table: which habits a day held, and how far each was taken. Pure: state in, plain values out.
-import { schedule, addDays, dateKey, weekday, healthFlags, weightTrend } from './core.js';
-import { settingsOf, statusOf, dayRecord, waterToday, pushupsOn, ofKind, allDays, startDay, weights, entry, breathResults } from './data.js';
+import { pushGoal } from './sessions.js';
+import { noSizes } from './sizes.js';
+import { gentleOn, schedule, addDays, dateKey, weekday, flagsOf, weightTrend } from './core.js';
+import { settingsOf, statusOf, dayRecord, waterToday, pushupsOn, squatsOn, ofKind, allDays, startDay, weights, entry, breathResults } from './data.js';
 import { longHistory } from './longfast.js';
 import { activeQuits, quitDay } from './quit.js';
 import { hm } from './body.js';
@@ -22,26 +24,31 @@ function amount(got, goal, text, today, day) {
   return { is: day >= today ? 'open' : 'missed' };
 }
 
+const SQUATS_FROM = '2026-12-29'; // the squat goal came with version 21; a day before that is not missed
 export function habitDay(state, day, today) {
-  const set = settingsOf(state), first = startDay(state), out = {};
+  const now = settingsOf(state), set = { ...now, gentle: gentleOn(now, day) }, first = startDay(state), out = {};
   const quits = activeQuits(state), free = Object.fromEntries(quits.map((q) => [`quit-${q.id}`, { is: quitDay(state, q, day, today) }]));
   const then = Object.fromEntries(ownHabits(state, day).map((x) => [x.id, x])), easy = !!dayRecord(state, day).tired;
   for (const { id } of daily(state)) {
     const got = ownOn(state, id, day), x = then[id]?.per === 'day' ? then[id] : null;
     free[`own-${id}`] = !x || (easy && !got) ? { is: 'free' } : amount(got, x.goal, String(got), today, day);
   }
-  const ids = [...['pushups', 'plank', 'water', 'steps', 'sleep', 'protein'], ...TICKS.map((x) => x[0])];
+  const ids = [...['pushups', 'squats', 'plank', 'water', 'steps', 'floors', 'sleep', 'protein'], ...TICKS.map((x) => x[0])];
   if (!first || day < first) return { ...Object.fromEntries(ids.map((id) => [id, { is: 'free' }])), ...free };
   const rec = dayRecord(state, day), plan = schedule(set, day, rec).map((i) => i.id), status = statusOf(state, day);
   const push = pushupsOn(state, day), plank = plankOn(state, day), water = waterToday(state, day);
   // Half of the day's push-ups and plank belong to each strength set.
   const sets = ['morning', 'evening'].filter((x) => plan.includes(x)).length, strength = sets && !set.restDays.includes(weekday(day));
-  out.pushups = strength || push ? amount(push, 50 * (sets || 2), String(push), today, day) : { is: 'free' };
-  out.plank = strength || plank ? amount(plank, 60 * (sets || 2), `${plank}s`, today, day) : { is: 'free' };
+  out.pushups = strength || push ? amount(push, set.gentle ? pushGoal(state, day) : 50 * (sets || 2), String(push), today, day) : { is: 'free' };
+  out.plank = (strength && !set.gentle) || plank ? amount(plank, 60 * (sets || 2), `${plank}s`, today, day) : { is: 'free' };
+  const squats = squatsOn(state, day);
+  out.squats = set.squatGoal && ((strength && day >= SQUATS_FROM) || squats) ? amount(squats, set.squatGoal, String(squats), today, day) : { is: 'free' };
   out.water = amount(water, set.waterGoal, litres(water), today, day);
   // Without a number from the phone a day is unknown, not missed.
   const steps = entry(state, day, 'steps')?.n, sleep = entry(state, day, 'sleep')?.mins;
   out.steps = steps ? amount(steps, set.stepGoal, `${(steps / 1000).toFixed(1)}k`, today, day) : { is: 'free' };
+  const floors = entry(state, day, 'floors')?.n;
+  out.floors = floors ? amount(floors, set.floorGoal, String(floors), today, day) : { is: 'free' };
   out.sleep = sleep ? amount(sleep, set.sleepGoal * 60, `${(sleep / 60).toFixed(1)}h`, today, day) : { is: 'free' };
   const ate = eaten(state, day).protein, want = ate && foodOn(state) ? foodPlan(state, today)?.protein : 0;
   out.protein = want ? amount(ate, want, `${ate}g`, today, day) : { is: 'free' };
@@ -57,8 +64,8 @@ export function habitDay(state, day, today) {
 const proteinRow = (state) => { const g = foodOn(state) && foodPlan(state, dateKey(new Date()))?.protein; return g ? [['protein', `Protein, ${g} g`]] : []; };
 
 export function habitRows(state) {
-  const set = settingsOf(state), flags = healthFlags(set.health);
-  return [['pushups', '100 push-ups'], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(set.waterGoal)} l`], ['steps', `Steps, ${set.stepGoal.toLocaleString('en-GB')}`], ['sleep', `Sleep, ${set.sleepGoal} h`], ...proteinRow(state), ...TICKS, ...extra(state)]
+  const set = settingsOf(state), flags = flagsOf(set);
+  return [['pushups', set.gentle ? 'Wall push-ups, 20' : '100 push-ups'], ['squats', `Squats, ${set.squatGoal}`], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(set.waterGoal)} l`], ['steps', `Steps, ${set.stepGoal.toLocaleString('en-GB')}`], ['floors', `Stairs, ${set.floorGoal} floors`], ['sleep', `Sleep, ${set.sleepGoal} h`], ...proteinRow(state), ...TICKS, ...extra(state)]
     .filter(([id]) => !(id === 'weigh' && flags.noWeight) && !(id === 'lymph' && flags.noLymph) && !(id === 'eatclose' && flags.noFast));
 }
 
@@ -81,12 +88,12 @@ export function habitTable(state, today, monday) {
 
 // The long goals: where you are, where you are going, and the share of the way.
 export function goals(state, today) {
-  const set = settingsOf(state), flags = healthFlags(set.health);
+  const set = settingsOf(state), flags = flagsOf(set);
   const last = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
   const share = (now, goal) => Math.max(0, Math.min(1, now / goal));
   const best = (f) => Math.max(0, ...last.map((d) => f(state, d)));
   const push = best(pushupsOn), plank = best(plankOn);
-  const list = [
+  const list = set.gentle ? [] : [
     { name: 'Push-ups in a day', note: 'best of 7 days', now: String(push), goal: '100', share: share(push, 100) },
     { name: 'Plank in a day', note: 'best of 7 days', now: `${plank} s`, goal: '120 s', share: share(plank, 120) },
   ];
@@ -116,6 +123,6 @@ export function goals(state, today) {
   const long = longHistory(state);
   if (long.length) list.push({ name: 'Long fasts', note: `last one ${Math.round(long.at(-1).got)} h`, now: `${long.length} done`, goal: '', share: null, href: '#/fast' });
   const waist = allDays(state).map((d) => entry(state, d, 'waist')?.cm).filter(Boolean);
-  if (waist.length) list.push({ name: 'Waist', note: waist.length > 1 ? `first ${waist[0]} cm` : 'first measure', now: `${waist.at(-1)} cm`, goal: 'smaller', share: null });
+  if (waist.length && !noSizes(set, today)) list.push({ name: 'Waist', note: waist.length > 1 ? `first ${waist[0]} cm` : 'first measure', now: `${waist.at(-1)} cm`, goal: 'smaller', share: null });
   return list;
 }

@@ -79,3 +79,27 @@
   --warning: #FF8A3D;
   --error: #FF6B5E;
 }
+
+/* Printing: black on white, whatever the look. */
+@media print {
+  :root, :root[data-look] {
+    color-scheme: light;
+    --ground: #FFFFFF;
+    --panel: #FFFFFF;
+    --field: #FFFFFF;
+    --line: #000000;
+    --text: #000000;
+    --text-quiet: #000000;
+  }
+}
+
+/* Gentle version: text one step larger and bigger places to tap. */
+:root[data-gentle] {
+  --t-13: 0.9375rem;
+  --t-15: 1.0625rem;
+  --t-17: 1.25rem;
+  --t-20: 1.5rem;
+  --t-24: 1.875rem;
+  --t-30: 2.25rem;
+  --tap: 56px;
+}

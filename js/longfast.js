@@ -1,5 +1,5 @@
 // Long fasts of 24 and 48 hours. Pure: state in, plain values out. The running one lives in the setting `longFast`: {start, hours, kcal}.
-import { addDays, dateKey, eatingWindow, healthFlags, toMin, fromMin, weightTrend } from './core.js';
+import { addDays, dateKey, eatingWindow, flagsOf, healthFlags, toMin, fromMin, weightTrend } from './core.js';
 import { settingsOf, allDays, ofKind, weights } from './data.js';
 
 export const HOUR = 3600000;
@@ -26,7 +26,8 @@ export const longHistory = (state) => allDays(state).flatMap((day) => ofKind(sta
 // Why a long fast is not offered at all; '' when it is.
 export function longBlocked(state) {
   const set = settingsOf(state);
-  if (healthFlags(set.health).noLong) return 'Long fasts are off for you because of your health answers. Ask your doctor.';
+  if (set.gentle && !healthFlags(set.health).noLong) return 'Long fasts are off in the gentle version.';
+  if (flagsOf(set).noLong) return 'Long fasts are off for you because of your health answers. Ask your doctor.';
   const list = weights(state), kg = weightTrend(list, list.at(-1)?.day);
   if (kg && set.height && kg / (set.height / 100) ** 2 < 20) return 'Long fasts are off: your weight is already low for your height.';
   return '';

@@ -70,8 +70,8 @@ export function createSync(store, storage, fetcher = (...a) => fetch(...a)) {
       days[day] = { ...days[day], weight: { id: 'weight', kg, src: 'health', t: Math.max(Date.now(), (old?.t || 0) + 1) } };
     }
     // Steps grow during the day and the first day of the text may be cut, so only a higher number replaces the old one.
-    const { sleep, steps } = parseHealth(text, dateKey(new Date()));
-    for (const [id, key, list] of [['sleep', 'mins', sleep], ['steps', 'n', steps]]) for (const x of list) {
+    const { sleep, steps, floors } = parseHealth(text, dateKey(new Date()));
+    for (const [id, key, list] of [['sleep', 'mins', sleep], ['steps', 'n', steps], ['floors', 'n', floors]]) for (const x of list) {
       const old = store.state.days[x.day]?.[id];
       if (old && (old.deleted || old.src !== 'health' || old[key] >= x[key])) continue;
       (days[x.day] ||= {})[id] = { id, [key]: x[key], src: 'health', t: Math.max(Date.now(), (old?.t || 0) + 1) };

@@ -1,5 +1,6 @@
 import { h, button, field, check, section, hhmm, toast } from '../ui.js';
-import { buildICS, buildBreakICS, dateKey } from '../core.js';
+import { buildICS, buildBreakICS, dateKey, switchGentle } from '../core.js';
+import { marksOf } from '../reminders.js';
 import { settingsOf } from '../data.js';
 import { VOICES, configure, unlock, sample, signal, canBuzz, feedbackOf, FEEDBACK } from '../sound.js';
 import { backupPanel } from '../backup.js';
@@ -49,6 +50,9 @@ export function settings(root, ctx) {
       [['dark', 'Night'], ['white', 'White'], ['pink', 'Pink'], ['phone', 'Same as my phone or computer']].map(([v, l]) => h('option', { value: v, selected: window.look.read() === v }, l))),
     'Each phone and computer keeps its own choice.')));
 
+  root.append(section('For parents and grandparents', check('Gentle version, bigger text', !!set.gentle, (on) => { if (!store.setAll(switchGentle(settingsOf(store.state), on, dateKey(new Date())))) toast(store.lastError); ctx.rerender(); }),
+    h('p', { class: 'quiet' }, 'Chair and standing work. No floor, no breath holds, no long fasts.')));
+
   root.append(section('Times',
     field('Day starts', input('wake', 'time')), field('Weekend start', input('weekendStart', 'time')),
     h('p', null, h('a', { href: '#/plan' }, 'My plan: choose activities, times and days')),
@@ -61,6 +65,7 @@ export function settings(root, ctx) {
   root.append(section('Goals and figure',
     h('a', { href: '#/weight' }, 'Weight goal, weigh-in reminder and Health'),
     field('Water goal, ml', input('waterGoal', 'number', { min: 500, max: 4000, step: 100 })),
+    field('Squats a day', input('squatGoal', 'number', { min: 0, max: 200, step: 1 })),
     field('Figure', h('select', { onchange: (e) => store.set('figure', e.target.value) },
       ['man', 'woman'].map((x) => h('option', { value: x, selected: set.figure === x }, x === 'man' ? 'Man' : 'Woman')))),
     field('Signals', h('select', { onchange: (e) => { store.set('feedback', e.target.value); unlock(); configure(settingsOf(store.state)); signal(); } },
@@ -85,7 +90,7 @@ export function settings(root, ctx) {
 
   root.append(section('Calendar reminders',
     h('div', { class: 'row wrap' },
-      button('Add day to calendar', () => download('daily-coach.ics', buildICS(set, base), 'text/calendar'), 'primary'),
+      button('Add day to calendar', () => download('daily-coach.ics', buildICS(set, base, dateKey(new Date()), marksOf(store.state)), 'text/calendar'), 'primary'),
       button('Add computer breaks to calendar', () => download('daily-coach-breaks.ics', buildBreakICS(set, base), 'text/calendar'))),
     h('ol', null,
       h('li', null, 'On the Mac, open the downloaded file.'),

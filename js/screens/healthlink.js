@@ -9,7 +9,7 @@ export function healthLink({ sync }) {
   const address = sync.gist ? `https://api.github.com/gists/${sync.gist}` : '';
   const li = (...x) => h('li', null, ...x);
   return section('iPhone Health and Apple Watch, automatic',
-    h('p', null, 'Only installed apps may read Health, so Apple\'s own Shortcuts app does it. One shortcut brings weight, sleep and steps. The watch writes into Health by itself.'),
+    h('p', null, 'Only installed apps may read Health, so Apple\'s own Shortcuts app does it. One shortcut brings weight, sleep, steps and floors. The watch writes into Health by itself.'),
     address
       ? h('details', null, h('summary', null, 'Set it up once'),
         h('p', { class: 'code' }, address), h('div', { class: 'row wrap' }, copy(address, 'address'), copy(HEALTH_FILE, 'file name')),
@@ -18,7 +18,8 @@ export function healthLink({ sync }) {
           li('Weight: add Find Health Samples, type Weight, sort by Start Date, Latest First, limit 1. Add Text: Value, space, Unit, space, Start Date.'),
           li('Sleep: add Find Health Samples, type Sleep, Start Date is in the last 2 days. Add Repeat with Each. Inside it, Text: the word sleep, space, Value, space, Start Date, space, End Date.'),
           li('Steps: add Find Health Samples, type Steps, Start Date is in the last 2 days. Add Repeat with Each. Inside it, Text: the word steps, space, Value, space, Start Date, space, End Date, space, Source.'),
-          li('Add a last Text with three lines: the weight text, the first Repeat Results, the second Repeat Results.'),
+          li('Stairs: add Find Health Samples, type Flights Climbed, Start Date is in the last 2 days. Add Repeat with Each. Inside it, Text: the word floors, space, Value, space, Start Date, space, End Date, space, Source.'),
+          li('Add a last Text with four lines: the weight text, then the three Repeat Results for sleep, steps and floors.'),
           li('Add Get Contents of URL and paste the address. Method PATCH. Add the header Authorization with the text Bearer, a space and your GitHub token.'),
           li(`Request Body is JSON. Add a dictionary named files. In it, a dictionary named ${HEALTH_FILE}. In that, a text named content, holding the last Text.`),
           li('Press play once and allow Health. Then open this app: the numbers should be here. Compare the steps with the Health app.'),

@@ -1,5 +1,5 @@
 import { h, button, clock, field, keepAwake, check } from '../ui.js';
-import { dateKey, mondayOf, breathPlan, healthFlags } from '../core.js';
+import { dateKey, mondayOf, breathPlan, flagsOf, healthFlags } from '../core.js';
 import { settingsOf, breathForPlan } from '../data.js';
 import { MINUTES, techniques, inWords, cyclesFor, phaseAt, fullAfter } from '../breathing.js';
 import { signal, say, hush, beep } from '../sound.js';
@@ -9,7 +9,7 @@ export function breathe(root, ctx) {
   const { store } = ctx;
   const day = dateKey(new Date());
   const set = settingsOf(store.state);
-  const noHold = healthFlags(set.health).noHold;
+  const noHold = flagsOf(set).noHold;
   const results = breathForPlan(store.state);
 
   // The week's starting target limits how fast the hold may rise.
@@ -92,7 +92,7 @@ export function breathe(root, ctx) {
       button('Start breathing', () => guided(t, mins), 'primary big'),
       t.own ? button('Delete this pattern', () => { store.set('breathOwn', now.breathOwn.filter((o) => o.id !== id)); store.set('breathTech', 'calm'); intro(); }, 'plain') : null,
       ownForm(now.breathOwn),
-      noHold ? h('p', { class: 'note' }, 'Patterns with a hold are off because of your health answers. Ask your doctor.') : h('section', { class: 'holds' },
+      noHold ? h('p', { class: 'note' }, healthFlags(set.health).noHold ? 'Patterns with a hold are off because of your health answers. Ask your doctor.' : 'Patterns with a hold are off in the gentle version.') : h('section', { class: 'holds' },
         h('h2', null, 'Long holds'), h('p', { class: 'quiet' }, 'A separate training: short holds after a normal breath out, a little longer each week.'),
         check('Do the holds after my breathing', wantsHolds(), (on) => store.set('breathHolds', on)),
         button('Start the holds', safety)));
