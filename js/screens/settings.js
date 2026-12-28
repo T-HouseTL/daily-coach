@@ -113,6 +113,7 @@ export function settings(root, ctx) {
   root.append(section('Health answers', healthList(set.health, (v) => store.set('health', v))));
 
   root.append(section('What this app can and cannot do',
+    h('p', null, 'From friend to friend: a few simple exercises for everyday people. For full workouts, use a workout app.'),
     h('ul', { class: 'facts' },
       source('Training one place does not take the fat from that place (13 studies, 1,158 people; one small 2023 trial disagrees). Targeted moves firm the muscle.', 'https://doi.org/10.5114/HM.2022.110373'),
       source('The small trial that disagrees.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10680576/'),

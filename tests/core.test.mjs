@@ -594,7 +594,7 @@ test('dashboard: eight default tiles with data on day one, choice and order kept
   assert.ok(!ids.includes('fast') && !ids.includes('weight') && !ids.includes('food'));
   assert.equal(t.week(s.state, '2027-01-05').length, 7);
   const { ICONS } = await import('../js/icons.js');
-  for (const id of Object.keys(t.TILES)) assert.ok(ICONS[id === 'breath' ? 'breathe' : id], id);
+  for (const id of Object.keys(t.TILES)) assert.ok(ICONS[{ breath: 'breathe', habits: 'week', meditate: 'sun', med: 'done', period: 'water' }[id] || id], id);
 });
 
 test('breathing patterns: every step in order, whole breaths only, holds left out when they are not safe', async () => {
@@ -617,4 +617,124 @@ test('the day arc: share of the day, one dot a time, done only when all items at
   assert.deepEqual(dayArc(items, { a: 'done' }, 13 * 60), { share: 0.5, dots: [{ x: 0, done: false }, { x: 1, done: true }].map((d) => ({ ...d, done: false })) });
   assert.equal(dayArc(items, { a: 'done', b: 'done' }, 23 * 60).dots[0].done, true);
   assert.deepEqual(dayArc([], {}, 5), { share: 0, dots: [] });
+});
+
+test('own habits: any unit and span, year goals, streaks, before the start is free', async () => {
+  const o = await import('../js/own.js'), { habitDay, goals } = await import('../js/habits.js');
+  const born = new Date('2026-12-20T10:00').getTime();
+  const read = { id: `h${born}`, name: 'Reading', goal: 20, unit: 'minutes', per: 'day' }, books = { id: `h${born + 1}`, name: 'Books', goal: 24, unit: 'books', per: 'year' };
+  const e = (id, h, n) => ({ id, h, n, t: 1 });
+  const rec = ({ id, name, ...v }) => ({ v: { id, versions: [{ from: '2026-12-20', name, ...v }] }, t: 1 });
+  const state = { settings: { 'habit-1': rec(read), 'habit-2': rec(books) }, days: {
+    '2025-12-31': { 'own-0': e('own-0', books.id, 5) },
+    '2026-12-21': { 'own-1': e('own-1', read.id, 20), 'own-2': e('own-2', books.id, 1) }, '2026-12-22': { 'own-3': e('own-3', read.id, 15), 'own-4': e('own-4', read.id, 10) }, '2026-12-23': { 'own-5': e('own-5', read.id, 5) } } };
+  assert.equal(o.ownHabits(state).length, 2);
+  assert.equal(o.ownState(state, books, '2026-12-23').got, 1);
+  assert.equal(o.streak(state, read, '2026-12-23'), 2);
+  assert.equal(habitDay(state, '2026-12-22', '2026-12-23')[`own-${read.id}`].is, 'done');
+  assert.deepEqual(habitDay(state, '2026-12-23', '2026-12-23')[`own-${read.id}`], { is: 'part', text: '5' });
+  assert.equal(habitDay(state, '2026-12-19', '2026-12-23')[`own-${read.id}`].is, 'free');
+  assert.equal(goals(state, '2026-12-23').find((x) => x.name === 'Books').now, '1 books');
+  assert.deepEqual(o.spanOf('month', '2027-02-10'), ['2027-02-01', '2027-02-28']);
+  assert.deepEqual([20, 1, 7000, 8].map((goal) => o.quickStep({ goal, unit: 'x', per: 'day' })), [5, 1, 1800, 2]);
+  assert.deepEqual([[150, 'week'], [24, 'year'], [0.5, 'day'], [5000, 'year']].map(([goal, per]) => o.quickStep({ goal, unit: 'x', per })), [30, 1, 0.5, 50]);
+  // a higher goal and a removal leave the past as it was
+  const d = await import('../js/dated.js'), v = state.settings['habit-1'].v;
+  state.settings['habit-1'].v = d.withVersion(v, { ...v.versions[0], goal: 30 }, '2026-12-23');
+  assert.equal(habitDay(state, '2026-12-21', '2026-12-23')[`own-${read.id}`].is, 'done');
+  assert.equal(o.streak(state, { ...read, goal: 30 }, '2026-12-23'), 2);
+  state.settings['habit-1'].v = d.ended(state.settings['habit-1'].v, '2026-12-23');
+  assert.equal(o.ownHabits(state, '2026-12-23').length, 1);
+  assert.equal(habitDay(state, '2026-12-21', '2026-12-23')[`own-${read.id}`].is, 'done');
+  assert.equal(o.lastOwn(state, books.id, '2026-12-01', '2026-12-31').day, '2026-12-21');
+  assert.ok(o.cleanHabit({ name: ' ', goal: 1 }).error);
+  assert.ok(o.cleanHabit({ name: 'a', goal: 0 }).error);
+});
+
+test('medicine: own times, stays on a paused and late day, ends on its last day, rings in the calendar', async () => {
+  const { schedule, buildICS } = await import('../js/core.js');
+  const M = await import('../js/meds.js'), { ended } = await import('../js/dated.js'), all = [0, 1, 2, 3, 4, 5, 6];
+  const v = { name: 'Iron', dose: '1 tablet', slots: [{ k: 'a', time: '08:30', since: '2026-12-28T12:00' }, { k: 'b', time: '20:00', since: '2026-12-28T12:00' }], days: all, until: '2026-12-30' };
+  const iron = M.saveMed({ id: 'm1', versions: [] }, v, '2026-12-28'), meds = { 'med-m1': iron };
+  const on = (day, rec) => schedule(meds, day, rec).filter((i) => i.kind === 'med').map((i) => i.time);
+  assert.deepEqual(on('2026-12-28'), ['20:00']);
+  assert.deepEqual(on('2026-12-29', { paused: true, lateStart: '10:00' }), ['08:30', '20:00']);
+  assert.deepEqual(on('2026-12-31'), []);
+  const ics = buildICS(meds, 'https://x/', '2026-12-29');
+  assert.match(ics, /RRULE:FREQ=DAILY;UNTIL=20261230T235959/);
+  assert.match(ics, /SUMMARY:Iron\\, 1 tablet/);
+  assert.ok(!buildICS(meds, 'https://x/', '2026-12-31').includes('Iron'));
+  // Mondays only, last day on a Wednesday: no alarm after the last day
+  assert.ok(!buildICS({ 'med-m1': M.saveMed({ id: 'm1', versions: [] }, { ...v, days: [1] }, '2026-12-28') }, 'https://x/', '2026-12-29').includes('Iron'));
+  // a changed time keeps its key, so a dose taken stays taken; a removal leaves the past
+  const later = M.saveMed(iron, { ...v, slots: [{ ...v.slots[0], time: '09:00' }, v.slots[1]] }, '2026-12-29');
+  assert.deepEqual(schedule({ 'med-m1': later }, '2026-12-29').filter((i) => i.kind === 'med').map((i) => [i.id, i.time]), [['med-m1-a', '09:00'], ['med-m1-b', '20:00']]);
+  assert.equal(M.medsAt({ 'med-m1': ended(iron, '2026-12-30') }, '2026-12-29').length, 1);
+  assert.equal(M.medsAt({ 'med-m1': ended(iron, '2026-12-30') }, '2026-12-30').length, 0);
+  // rows typed in one go: a name at each time, the same name twice is one medicine
+  const row = (k, time, name, dose = '') => ({ slot: { k, time }, name, dose });
+  const many = M.fromRows([row('a', '08:00', 'Iron', '1'), row('b', '08:00', 'Zinc'), row('c', '20:00', 'iron ', '1'), row('d', '08:00', '')], all, '', '2026-12-28');
+  assert.deepEqual(many.list.map((x) => [x.name, x.slots.map((o) => o.time)]), [['Iron', ['08:00', '20:00']], ['Zinc', ['08:00']]]);
+  assert.ok(M.fromRows([row('a', '08:00', '', '1 tablet')], all, '', '2026-12-28').error);
+  assert.ok(M.fromRows([row('a', '', 'Iron')], all, '', '2026-12-28').error);
+  // what waits on Home: due now, and just after midnight the evening before
+  const items = schedule(meds, '2026-12-30');
+  assert.deepEqual(M.medsOpen({ items, status: {}, now: '08:40' }).map((i) => i.time), ['08:30']);
+  assert.deepEqual(M.medsOpen({ items, status: { 'med-m1-a': 'done' }, now: '08:40' }), []);
+  assert.deepEqual(M.medsOpen({ items, status: {}, now: '00:20', before: { day: '2026-12-29', items: schedule(meds, '2026-12-29'), status: {} } }).map((i) => [i.day, i.time]), [['2026-12-29', '20:00']]);
+  assert.ok(M.cleanMed({ ...v, slots: [{ time: '' }] }, '2026-12-28').error);
+  assert.ok(M.cleanMed(v, '2027-01-01').error);
+});
+
+test('period: groups days, ignores spotting, a span for the next one, late count', async () => {
+  const { periods, cycleState } = await import('../js/cycle.js');
+  const days = {}, put = (d, flow) => { days[d] = { period: { id: 'period', flow, t: 1 } }; };
+  put('2026-11-01', 'medium'); put('2026-11-02', 'heavy'); put('2026-11-04', 'light'); put('2026-11-15', 'spot'); put('2026-11-29', 'medium'); put('2026-11-30', 'light');
+  const state = { settings: {}, days };
+  assert.deepEqual(periods(state), [{ start: '2026-11-01', end: '2026-11-04', days: 4 }, { start: '2026-11-29', end: '2026-11-30', days: 2 }]);
+  const s = cycleState(state, '2026-12-20');
+  assert.deepEqual([s.typical, s.day, s.from, s.to, s.late, s.now], [28, 22, '2026-12-24', '2026-12-30', 0, false]);
+  assert.equal(cycleState(state, '2027-01-02').late, 3);
+  assert.equal(cycleState({ settings: {}, days: {} }, '2026-12-20').day, null);
+  assert.equal(cycleState({ settings: {}, days: { '2026-12-01': days['2026-11-01'] } }, '2026-12-02').typical, null);
+});
+
+test('a tired day asks for three minutes, keeps water and medicine, and misses nothing else', async () => {
+  const { schedule } = await import('../js/core.js'), { habitDay } = await import('../js/habits.js'), { buildSession } = await import('../js/sessions.js');
+  const day = '2026-12-29', ids = schedule({ restDays: [] }, day, { tired: '10:00' }).map((i) => i.id);
+  assert.ok(ids.includes('tired') && ids.includes('water') && !ids.includes('morning') && !ids.includes('calisthenics'));
+  assert.ok(!schedule({}, day, { tired: '10:00', paused: true }).some((i) => i.id === 'tired'));
+  const state = { settings: {}, days: { '2026-12-28': { x: { id: 'x', t: 1 } }, [day]: { tired: { id: 'tired', time: '10:00', t: 1 }, 'item-tired': { id: 'item-tired', status: 'done', t: 2 } } } };
+  const d = habitDay(state, day, '2026-12-30');
+  assert.deepEqual([d.tired.is, d.pushups.is, d.morning.is, d.kegel.is], ['done', 'free', 'free', 'free']);
+  const secs = buildSession(state, day, 'tired').steps.reduce((a, x) => a + (x.secs || x.reps * 3) + x.rest, 0);
+  assert.ok(secs > 130 && secs <= 180, String(secs));
+});
+
+test('a period mark from before, or a deleted one, does not start the count of missed habits', async () => {
+  const { habitDay } = await import('../js/habits.js');
+  const state = { settings: {}, days: { '2026-12-08': { period: { id: 'period', flow: 'light', t: 1 } }, '2026-12-10': { feel: { id: 'feel', deleted: true, t: 1 }, 'water-1': { id: 'water-1', deleted: true, t: 1 } }, '2026-12-28': { 'water-2': { id: 'water-2', ml: 400, t: 2 } } } };
+  assert.equal(habitDay(state, '2026-12-15', '2026-12-29').pushups.is, 'free');
+  assert.equal(habitDay(state, '2026-12-28', '2026-12-29').pushups.is, 'missed');
+});
+
+test('a tired day misses no fasting and keeps the row of an own habit', async () => {
+  const o = await import('../js/own.js'), { habitDay } = await import('../js/habits.js');
+  const x = { id: 'h1', name: 'Reading', goal: 1, unit: '', per: 'day' }, tick = (t) => ({ [`own-${t}`]: { id: `own-${t}`, h: 'h1', n: 1, t } });
+  const state = { settings: { 'habit-h1': { v: { id: 'h1', versions: [{ from: '2026-12-20', ...x }] }, t: 1 } }, days: { '2026-12-26': tick(1), '2026-12-27': tick(2), '2026-12-28': { tired: { id: 'tired', time: '10:00', t: 3 } }, '2026-12-29': tick(4) } };
+  assert.equal(o.streak(state, x, '2026-12-29'), 3);
+  assert.equal(habitDay(state, '2026-12-28', '2026-12-29').eatclose.is, 'free');
+});
+
+test('a dose that rang rings again after it was moved to a later time', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/medalert.js', import.meta.url), 'utf8');
+  assert.match(src, /`\$\{day\} \$\{i\.time\} \$\{i\.id\}`/);
+});
+
+test('several settings are saved in one write', async () => {
+  const { createStore } = await import('../js/store.js');
+  let writes = 0;
+  const store = createStore({ getItem: () => null, setItem: () => { writes += 1; } }, () => 5);
+  assert.ok(store.setAll([['med-a', 1], ['med-b', 2]]));
+  assert.deepEqual([writes, store.state.settings['med-a'].v, store.state.settings['med-b'].v], [1, 1, 2]);
 });

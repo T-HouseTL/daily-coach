@@ -1,18 +1,23 @@
 import { h, button, icon, hhmm, check } from '../ui.js';
-import { schedule, dueNow, dateKey, daysBetween, toMin } from '../core.js';
+import { schedule, dueNow, dateKey, daysBetween, addDays, toMin } from '../core.js';
+import { medsOpen } from '../meds.js';
 import { settingsOf, statusOf, dayRecord, waterLastHour, latestTest, allDays } from '../data.js';
 import { tiles, chosen, moved, week, TILES } from '../tiles.js';
 import { lastBackup, saveBackup } from '../backup.js';
 import { longState } from '../longfast.js';
 import { dayArc, drawArc } from '../arc.js';
 import { weekChart } from './weekchart.js';
+import { ownHabits, ownState } from '../own.js';
+import { cycleState } from '../cycle.js';
+import { habitLine } from './habits.js';
 
 let dayOpen = false;
 let moreOpen = false;
+let answered = 0;
 let tilesOpen = false;
-const ICON = { breath: 'breathe' };
+const ICON = { breath: 'breathe', habits: 'week', meditate: 'sun', med: 'done', period: 'water' };
 const STILL = { pushups: 'pushup', breathe: 'bellyBreath', kegel: 'kegel', lymph: 'lymphNeck', stretch: 'hipFlexor' };
-const iconFor = (i) => ({ morning: 'pushups', evening: 'pushups', calisthenics: 'pushups', weigh: 'weight', lymph: 'lymph', breathe: 'breathe', walk: 'walk', dance: 'dance', ground: 'ground', flow: 'flow', stretch: 'stretch',
+const iconFor = (i) => ({ morning: 'pushups', evening: 'pushups', calisthenics: 'pushups', weigh: 'weight', lymph: 'lymph', breathe: 'breathe', walk: 'walk', dance: 'dance', ground: 'ground', meditate: 'sun', flow: 'flow', stretch: 'stretch',
   water: 'water', firstmeal: 'meal', lastmeal: 'meal', eatclose: 'fast' }[i.id] || (/^kegel/.test(i.id) ? 'kegel' : 'done'));
 
 export function today(root, ctx) {
@@ -23,7 +28,8 @@ export function today(root, ctx) {
   const set = settingsOf(st);
   const items = schedule(set, day, dayRecord(st, day));
   const status = statusOf(st, day);
-  const due = dueNow(items, status, hhmm(now));
+  // Medicine has its own lines, so no other item can hide it.
+  const due = dueNow(items.filter((i) => i.kind !== 'med'), status, hhmm(now));
   // On the day of setup, what came before the setup was never asked for.
   const setup = new Date(st.settings.setupDone?.t || 0);
   if (dateKey(setup) === day) due.missed = due.missed.filter((i) => toMin(i.time) >= toMin(hhmm(setup)));
@@ -31,16 +37,32 @@ export function today(root, ctx) {
 
   const mark = (item, value) => store.put(day, `item-${item.id}`, { status: value });
   const drink = (ml) => store.put(day, `water-${uid()}`, { ml });
-  const isSession = (item) => item.kind === 'session' || item.kind === 'breath';
+  const isSession = (item) => ['session', 'breath', 'sit'].includes(item.kind);
   const start = (item) => {
     if (item.kind === 'session') ctx.go(`#/do/${item.id}`);
     else if (item.kind === 'breath') ctx.go('#/breathe');
+    else if (item.kind === 'sit') ctx.go('#/meditate');
     else if (item.kind === 'weigh') ctx.go('#/weight');
     else {
       if (item.kind === 'water') drink(400);
       mark(item, 'done');
     }
   };
+  const night = addDays(day, -1);
+  const doses = medsOpen({ items, status, now: hhmm(now), before: { day: night, items: schedule(set, night, dayRecord(st, night)), status: statusOf(st, night) } });
+  // After an answer the next line moves up under the finger, so a second quick tap is ignored.
+  const answer = (list, value) => {
+    if (Date.now() - answered < 900) return;
+    answered = Date.now();
+    for (const i of list) store.put(i.day || day, `item-${i.id}`, { status: value });
+  };
+  const nextDose = items.find((i) => i.kind === 'med' && i.time > hhmm(now) && !status[i.id]);
+  const medicine = doses.length || nextDose ? h('section', { class: doses.length ? 'doses due' : 'doses' },
+    doses.length ? [h('h2', { class: 'with-icon' }, icon('done', 22), 'Medicine'), h('ul', { class: 'rows' }, doses.map((i) => h('li', null,
+      h('div', { class: 'grow' }, i.title, h('span', { class: 'quiet block-text' }, i.day ? `Yesterday at ${i.time}` : `At ${i.time}`)),
+      button('Taken', () => answer([i], 'done'), '', { 'aria-label': `${i.title}: taken` }), button('Not taken', () => answer([i], 'dropped'), 'plain', { 'aria-label': `${i.title}: not taken` })))),
+    doses.length > 1 ? button(`All ${doses.length} taken`, () => answer(doses, 'done'), 'primary') : null] : null,
+    nextDose ? h('p', { class: 'quiet' }, `Next medicine at ${nextDose.time}: ${items.filter((i) => i.kind === 'med' && i.time === nextDose.time && !status[i.id]).map((i) => i.title).join('. ')}`) : null) : null;
   const label = (item) => (isSession(item) ? 'Start' : item.kind === 'weigh' ? 'Type my weight' : item.kind === 'water' ? 'I drank it' : 'Done');
 
   const nextUp = due.current
@@ -51,6 +73,11 @@ export function today(root, ctx) {
       button(label(due.current), () => start(due.current), 'primary big'))
     : h('div', { class: 'hero-next' }, h('h2', null, 'Nothing left for today'), h('p', { class: 'quiet' }, 'Tomorrow starts with water.'));
 
+  const rec = dayRecord(st, day);
+  const tired = rec.paused ? null : rec.tired
+    ? h('div', { class: 'tired' }, h('p', null, status.tired === 'done' ? 'You kept your day. That is enough, rest well.' : 'Easy day: three minutes, and the day counts.'),
+      button('I feel better, show my whole day', () => { store.remove(day, 'tired'); }, 'plain'))
+    : button('I am tired today', () => { store.put(day, 'tired', { time: hhmm(new Date()) }); }, 'plain');
   const today7 = week(st, day).at(-1);
   const arc = dayArc(items, status, toMin(hhmm(now)));
   const hero = h('section', { class: 'hero' },
@@ -112,25 +139,33 @@ export function today(root, ctx) {
         const done = status[i.id];
         return h('li', { class: done || false },
           h('span', { class: 'time' }, i.time), icon(iconFor(i), 22),
-          h('span', { class: 'grow' }, i.title, done ? h('small', null, done === 'done' ? 'Done' : done === 'skipped' ? 'Skipped' : 'Dropped') : null),
+          h('span', { class: 'grow' }, i.title, done ? h('small', null, done === 'done' ? (i.kind === 'med' ? 'Taken' : 'Done') : done === 'skipped' ? 'Skipped' : 'Dropped') : null),
           done
             ? (i.id === 'weigh' && done === 'done' ? button('Change', () => start(i), 'plain') : button('Undo', () => store.remove(day, `item-${i.id}`), 'plain'))
-            : [button(isSession(i) ? 'Start' : i.kind === 'weigh' ? 'Weigh' : 'Done', () => start(i)), button('Skip', () => mark(i, 'skipped'), 'plain')]);
+            : [button(isSession(i) ? 'Start' : i.kind === 'weigh' ? 'Weigh' : i.kind === 'med' ? 'Taken' : 'Done', () => start(i)), button('Skip', () => mark(i, 'skipped'), 'plain')]);
       });
       const at = items.findIndex((i) => toMin(i.time) > toMin(hhmm(now)));
       rows.splice(at < 0 ? rows.length : at, 0, h('li', { class: 'nowline' }, `Now ${hhmm(now)}`));
       return rows;
     })()));
 
-  const rec = dayRecord(st, day);
   const late = h('input', { type: 'time', value: rec.lateStart || hhmm(now), 'aria-label': 'Time I got up' });
   const more = h('details', { class: 'more', open: moreOpen, ontoggle: (e) => { moreOpen = e.target.open; } },
     h('summary', null, 'Late start or pause'),
     h('div', { class: 'row' }, h('span', null, 'Started late?'), late,
       button('Shift my morning', () => store.put(day, 'late', { time: late.value })),
       rec.lateStart ? button('Undo', () => store.remove(day, 'late'), 'plain') : null),
-    check('Pause today (sick or travelling): only water and meals', rec.paused,
+    check('Pause today (sick or travelling): only water, meals and medicine', rec.paused,
       (on) => (on ? store.put(day, 'pause') : store.remove(day, 'pause'))));
+
+  // Open ones first, so nothing waits out of sight.
+  const own = ownHabits(st).sort((a, b) => ownState(st, a, day).done - ownState(st, b, day).done);
+  const mineToo = h('section', null, h('h2', null, 'My habits'),
+    own.length ? h('ul', { class: 'rows' }, own.slice(0, 6).map((x) => habitLine(ctx, x, day))) : null,
+    h('a', { class: 'more-link', href: '#/habits' }, own.length ? 'All my habits, add another' : 'Add your own habit, for example reading'));
+  const links = h('section', null, h('h2', null, 'If you want'), h('ul', { class: 'rows links' }, [['meditate', 'sun', 'Meditate'], ['meds', 'done', 'Medicine reminders'],
+    ...(set.figure === 'woman' || cycleState(st, day).day ? [['period', 'water', 'Period']] : []), ['quit', 'quit', 'Quit a habit']]
+    .map(([to, pic, name]) => h('li', null, h('a', { href: `#/${to}` }, icon(pic, 22), name)))));
 
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const safari = ios && navigator.standalone === false
@@ -139,10 +174,10 @@ export function today(root, ctx) {
 
   root.append(
     store.lastError ? h('p', { class: 'warn', role: 'alert' }, store.lastError) : '',
-    h('div', { class: 'cols' }, h('div', null, hero, next || '', missedLine || ''), h('div', null, safari || '', ctx.desk.panel(), easy || '', tooMuch || '')),
+    h('div', { class: 'cols' }, h('div', null, doses.length ? medicine : '', hero, tired || '', doses.length ? '' : medicine || '', next || '', missedLine || ''), h('div', null, safari || '', ctx.desk.panel(), easy || '', tooMuch || '')),
     h('div', { class: 'strip' }, tiles(st, now).map(tile)), change,
     h('div', { class: 'cols' },
       h('div', null, whole, h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), more),
-      h('div', null, chart, retest || '', backup || '', syncLine || '')),
+      h('div', null, mineToo, chart, links, retest || '', backup || '', syncLine || '')),
   );
 }

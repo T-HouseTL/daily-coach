@@ -26,7 +26,7 @@ export function s(tag, attrs, ...kids) {
 export const icon = (name, size = 26) => s('svg', { viewBox: '0 0 256 256', width: size, height: size, fill: 'currentColor', 'aria-hidden': 'true', class: 'icon' },
   ...ICONS[name].map(([d, soft]) => s('path', soft ? { d, opacity: 0.25 } : { d })));
 
-export const button = (label, onclick, cls = '') => h('button', { type: 'button', class: cls || false, onclick }, label);
+export const button = (label, onclick, cls = '', more = {}) => h('button', { type: 'button', class: cls || false, onclick, ...more }, label);
 export const field = (label, input, hint) => h('label', { class: 'field' }, h('span', null, label), input, hint ? h('small', null, hint) : null);
 export const check = (label, checked, onchange) => h('label', { class: 'check' },
   h('input', { type: 'checkbox', checked, onchange: (e) => onchange(e.target.checked) }), h('span', null, label));

@@ -1,5 +1,5 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v19';
+const VERSION = 'v20';
 const SHELL = `daily-coach-shell-${VERSION}`;
 const RUNTIME = `daily-coach-runtime-${VERSION}`;
 const FILES = [
@@ -8,6 +8,7 @@ const FILES = [
   './js/app.js', './js/theme.js', './js/core.js', './js/data.js', './js/habits.js', './js/longfast.js', './js/music.js', './js/plan.js', './js/tones.js', './js/periods.js', './js/body.js', './js/food.js', './js/screens/food.js', './js/screens/eyes.js', './js/quit.js', './js/icons.js', './js/arc.js', './js/breathing.js', './js/screens/weekchart.js', './vendor/geist/geist-400.woff', './vendor/geist/geist-500.woff', './vendor/geist/geist-600.woff', './assets/still/bellyBreath-man.jpg', './assets/still/bellyBreath-woman.jpg', './assets/still/hipFlexor-man.jpg', './assets/still/hipFlexor-woman.jpg', './assets/still/kegel-man.jpg', './assets/still/kegel-woman.jpg', './assets/still/lymphNeck-man.jpg', './assets/still/lymphNeck-woman.jpg', './assets/still/march-man.jpg', './assets/still/march-woman.jpg', './assets/still/pushup-man.jpg', './assets/still/pushup-woman.jpg', './js/tiles.js', './js/backup.js', './js/screens/quit.js', './js/screens/body.js', './js/screens/healthlink.js', './js/screens/trend.js', './js/screens/plan.js', './js/screens/longfast.js', './js/demo.js', './js/desk.js', './js/figure.js', './js/library.js',
   './js/moves.js', './js/nudge.js', './js/sessions.js', './js/sound.js', './js/store.js', './js/sync.js', './js/ui.js', './js/worker.js',
   './js/screens/breathe.js', './js/screens/fast.js', './js/screens/firstrun.js', './js/screens/moves.js',
+  './js/own.js', './js/meds.js', './js/dated.js', './js/cycle.js', './js/ambient.js', './js/medalert.js', './js/screens/habits.js', './js/screens/meditate.js', './js/screens/meds.js', './js/screens/cycle.js',
   './js/screens/player.js', './js/screens/progress.js', './js/screens/settings.js', './js/screens/today.js', './js/screens/weight.js',
 ];
 

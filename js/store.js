@@ -62,6 +62,12 @@ export function createStore(storage, clock = () => Date.now()) {
       return api.commit({ ...state, days: { ...state.days, [day]: { ...state.days[day], [id]: { ...data, id, t } } } });
     },
     remove(day, id) { return api.put(day, id, { deleted: true }); },
+    // Several settings in one write: all are saved, or the error is told once.
+    setAll(list) {
+      const settings = { ...state.settings };
+      for (const [key, v] of list) settings[key] = { v, t: Math.max(clock(), (settings[key]?.t || 0) + 1) };
+      return api.commit({ ...state, settings });
+    },
     set(key, v) {
       const t = Math.max(clock(), (state.settings[key]?.t || 0) + 1);
       return api.commit({ ...state, settings: { ...state.settings, [key]: { v, t } } });

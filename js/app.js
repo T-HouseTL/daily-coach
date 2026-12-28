@@ -1,5 +1,6 @@
+import { dateKey } from './core.js';
 // Start, hash router and what connects the parts.
-import { h, icon } from './ui.js';
+import { h, icon, toast } from './ui.js';
 import { createStore, keepStorage } from './store.js';
 import { createSync } from './sync.js';
 import { configure, unlock } from './sound.js';
@@ -12,6 +13,11 @@ import { fast } from './screens/fast.js';
 import { moves } from './screens/moves.js';
 import { plan } from './screens/plan.js';
 import { quit } from './screens/quit.js';
+import { habits } from './screens/habits.js';
+import { meditate } from './screens/meditate.js';
+import { meds } from './screens/meds.js';
+import { cycle } from './screens/cycle.js';
+import { watchMeds } from './medalert.js';
 import { body } from './screens/body.js';
 import { eyes } from './screens/eyes.js';
 import { food } from './screens/food.js';
@@ -32,8 +38,9 @@ const sync = createSync(store, storage);
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 // live screens redraw when data changes; the others run their own timers
-const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], body: [body, true], food: [food, false], eyes: [eyes, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
+const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], habits: [habits, false], meditate: [meditate, false], meds: [meds, false], period: [cycle, false], body: [body, true], food: [food, false], eyes: [eyes, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
 let cleanup = null;
+let drawn = ''; // the day the page was drawn on
 
 const ctx = {
   store, sync,
@@ -50,6 +57,8 @@ function render(keepPlace = false) {
   const first = !settingsOf(store.state).setupDone;
   const [screen] = first ? [firstrun] : ROUTES[name] || ROUTES[''];
   const y = window.scrollY;
+  drawn = dateKey(new Date());
+  ctx.fresh = !keepPlace; // opened anew, not redrawn
   cleanup?.();
   cleanup = null;
   main.replaceChildren();
@@ -63,6 +72,16 @@ function render(keepPlace = false) {
   window.scrollTo(0, keepPlace ? y : 0);
 }
 
+// These pages write to the day they were drawn on. Left open past midnight, the first tap only brings them to the new day.
+const DATED = ['meds', 'habits', 'period', 'quit'];
+main.addEventListener('click', (e) => {
+  if (drawn === dateKey(new Date()) || !DATED.includes(route()[0])) return;
+  e.preventDefault();
+  e.stopPropagation();
+  toast('A new day has begun. Please tap again.');
+  render(true);
+}, true);
+
 function refresh() {
   const [name] = route();
   if (!settingsOf(store.state).setupDone) return;
@@ -74,6 +93,8 @@ nav.append(...[['', 'today', 'Home'], ['breathe', 'breathe', 'Breathe'], ['fast'
   .map(([r, i, label]) => h('a', { href: `#/${r}`, 'data-route': r }, icon(i), h('span', null, label))));
 document.getElementById('gear').append(icon('settings'), h('span', null, 'Settings'));
 
+watchMeds(store, main);
+window.addEventListener('medicine', () => refresh());
 const applySound = () => configure(settingsOf(store.state));
 applySound();
 document.addEventListener('pointerdown', () => { unlock(); ctx.desk.back(); });

@@ -6,6 +6,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const dayNum = (s) => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
 
+import { medsOn, medsAt, medTitle } from './meds.js';
 import { activities, planFor, usualPlan } from './plan.js';
 
 export const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -129,7 +130,7 @@ export const DEFAULTS = {
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
   tiles: null, weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
-  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, breathTone: 'off', breathTech: 'calm', breathMins: {}, breathOwn: [], breathHolds: null, toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
+  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, breathTone: 'off', breathTech: 'calm', breathMins: {}, breathOwn: [], sitMins: 15, sitSound: 'pad', sitMusic: 'youtube', sitVoice: true, cycleUsual: null, breathHolds: null, toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
   health: {},
 };
 
@@ -172,7 +173,7 @@ export function schedule(settings, date, dayRecord = {}) {
     items.push(item('eatclose', win.end, 'Eating closes', 'meal', 1));
   }
 
-  if (dayRecord.paused) items = items.filter((i) => i.kind === 'water' || i.kind === 'meal');
+  if (dayRecord.paused || dayRecord.tired) items = items.filter((i) => i.kind === 'water' || (i.kind === 'meal' && !dayRecord.tired));
 
   // A late or weekend start moves only what comes before the first meal; nothing moves past 22:30.
   const weekend = dow === 0 || dow === 6;
@@ -197,6 +198,10 @@ export function schedule(settings, date, dayRecord = {}) {
       return t < f.start || t >= f.start + f.hours * 3600000;
     });
   }
+  // A tired day asks for three minutes, at the time you said so.
+  if (dayRecord.tired && !dayRecord.paused) items.push(item('tired', dayRecord.tired, 'Three easy minutes', 'session', 3));
+  // Medicine keeps its own time: no pause, late start or fast moves it.
+  items.push(...medsOn(s, date, dow));
   return items.sort((a, b) => toMin(a.time) - toMin(b.time));
 }
 
@@ -286,7 +291,7 @@ const firstDay = (from, days) => {
   return d;
 };
 
-function vevent({ uid, title, time, minutes, days, url, from }) {
+function vevent({ uid, title, time, minutes, days, url, from, until = '' }) {
   const day = firstDay(from, days);
   const end = toMin(time) + minutes;
   return [
@@ -295,7 +300,7 @@ function vevent({ uid, title, time, minutes, days, url, from }) {
     `DTSTAMP:${from.replace(/-/g, '')}T000000Z`,
     `DTSTART:${stamp(day, time)}`,
     `DTEND:${stamp(end >= 1440 ? addDays(day, 1) : day, fromMin(end))}`,
-    days ? `RRULE:FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(',')}` : 'RRULE:FREQ=DAILY',
+    `${days ? `RRULE:FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(',')}` : 'RRULE:FREQ=DAILY'}${until ? `;UNTIL=${until.replace(/-/g, '')}T235959` : ''}`,
     `SUMMARY:${escapeText(title)}`,
     `DESCRIPTION:${escapeText(`On the iPhone, open Daily Coach from its icon. On the computer: ${url}`)}`,
     `URL:${url}`,
@@ -315,7 +320,7 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   const s = withDefaults(settings);
   const flags = healthFlags(s.health);
   const win = eatingWindow(s);
-  const url = (id) => `${baseUrl}#/${id === 'breathe' ? id : `do/${id}`}`;
+  const url = (id) => `${baseUrl}#/${id === 'breathe' || id === 'meditate' ? id : `do/${id}`}`;
   const ev = (id, title, time, minutes, days = null) => vevent({ uid: id, title, time, minutes, days, url: url(id), from });
   const meals = !flags.noFast && s.fastPlan !== '5:2';
   const list = activities(s, usualPlan(s, from)).filter((a) => a.on && a.days.length), by = Object.fromEntries(list.map((a) => [a.id, a]));
@@ -334,12 +339,16 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   if (meals) events.push(ev('firstmeal', 'Eating opens, protein first', win.start, 20));
   // Small things get an alarm only when you gave them a time or days of your own.
   for (const a of list) {
-    if (a.id === 'morning' ? joined : !['calisthenics', 'dance', 'flow', 'walk', 'evening', 'ground'].includes(a.id) && !a.ownTime && !a.ownDays) continue;
+    if (a.id === 'morning' ? joined : !['calisthenics', 'dance', 'flow', 'walk', 'evening', 'ground', 'meditate'].includes(a.id) && !a.ownTime && !a.ownDays) continue;
     let { days } = a;
     if (a.id === 'walk' && !a.ownDays && by.calisthenics) days = days.filter((d) => !by.calisthenics.days.includes(d));
     if (days.length) events.push(vevent({ uid: a.id === 'morning' ? 'morning-set' : a.id, title: a.title, time: a.time, minutes: a.minutes, days: days.length === 7 ? null : days, url: url(a.id), from }));
   }
   if (meals) events.push(ev('lastmeal', 'Last meal', fromMin(toMin(win.end) - 45), 30));
+  for (const m of medsAt(s, from)) {
+    if (m.until && firstDay(from, m.days) > m.until) continue;
+    for (const { k, time } of m.slots) events.push(vevent({ uid: `med-${m.id}-${k}`, title: medTitle(m), time, minutes: 5, days: m.days.length === 7 ? null : m.days, url: baseUrl, from, until: m.until }));
+  }
   return calendar('Daily Coach', events);
 }
 

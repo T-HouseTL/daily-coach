@@ -11,6 +11,9 @@ export const entry = (state, day, id) => {
 };
 export const ofKind = (state, day, prefix) => entries(state, day).filter((e) => e.id.startsWith(prefix)).sort((a, b) => a.t - b.t);
 export const allDays = (state) => Object.keys(state.days || {}).sort();
+// The first day the app was really used. Period marks and numbers from Health reach back before it.
+const BEFORE = ['period', 'feel', 'steps', 'sleep'];
+export const startDay = (state) => allDays(state).find((d) => entries(state, d).some((e) => !BEFORE.includes(e.id)));
 
 export const weights = (state) => allDays(state).map((day) => ({ day, ...entry(state, day, 'weight') })).filter((x) => x.kg);
 // A weight from any side, typed or from Health, ticks the weigh-in.
@@ -18,7 +21,7 @@ export const statusOf = (state, day) => ({
   ...Object.fromEntries(ofKind(state, day, 'item-').map((e) => [e.id.slice(5), e.status])),
   ...(entry(state, day, 'weight') ? { weigh: 'done' } : {}),
 });
-export const dayRecord = (state, day) => ({ paused: !!entry(state, day, 'pause'), lateStart: entry(state, day, 'late')?.time || null });
+export const dayRecord = (state, day) => ({ paused: !!entry(state, day, 'pause'), lateStart: entry(state, day, 'late')?.time || null, tired: entry(state, day, 'tired')?.time || null });
 
 export const waterToday = (state, day) => ofKind(state, day, 'water-').reduce((s, e) => s + e.ml, 0);
 export const waterLastHour = (state, day, now) => ofKind(state, day, 'water-').filter((e) => now - e.t < 3600000).reduce((s, e) => s + e.ml, 0);

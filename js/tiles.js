@@ -7,10 +7,12 @@ import { activeQuits, quitState, since } from './quit.js';
 import { eaten, foodOn, foodPlan, foodBlocked } from './food.js';
 import { longState } from './longfast.js';
 import { hm } from './body.js';
+import { ownHabits, ownState } from './own.js';
+import { cycleState } from './cycle.js';
 
 export const TILES = {
   pushups: 'Push-ups', water: 'Water', eyes: 'Computer breaks', fast: 'Fasting', weight: 'Weight', food: 'Food', steps: 'Steps', sleep: 'Sleep',
-  plank: 'Plank', breath: 'Breath hold', kegel: 'Kegels', quit: 'Quit a habit',
+  plank: 'Plank', breath: 'Breath hold', kegel: 'Kegels', quit: 'Quit a habit', habits: 'My habits', meditate: 'Meditation', med: 'Medicine', period: 'Period',
 };
 export const DEFAULT_TILES = ['pushups', 'water', 'eyes', 'fast', 'weight', 'food', 'steps', 'sleep'];
 
@@ -81,6 +83,22 @@ const SHOW = {
     const all = activeQuits(st), q = all[0];
     return q ? { value: since(quitState(st, q, now.getTime()).free), sub: `Free of: ${q.name}${all.length > 1 ? `, and ${all.length - 1} more` : ''}`, href: '#/quit' }
       : { value: 'None yet', sub: 'Smoking, sugar, anything', href: '#/quit' };
+  },
+  habits(st, day) {
+    const all = ownHabits(st), n = all.filter((x) => ownState(st, x, day).done).length;
+    return { value: all.length ? `${n} of ${all.length}` : 'None yet', sub: all.length ? 'Goals reached' : 'Reading, anything', share: part(n, all.length), href: '#/habits' };
+  },
+  meditate(st, day, now, set) {
+    const m = Math.round(ofKind(st, day, 'sit-').reduce((a, e) => a + e.secs, 0) / 60);
+    return { value: `${m} min`, sub: `Goal ${set.sitMins} min`, share: part(m, set.sitMins), href: '#/meditate' };
+  },
+  med(st, day, now, set) {
+    const plan = schedule(set, day, dayRecord(st, day)).filter((i) => i.kind === 'med'), s = statusOf(st, day), n = plan.filter((i) => s[i.id] === 'done').length;
+    return { value: plan.length ? `${n} of ${plan.length}` : 'None today', sub: 'Taken today', share: part(n, plan.length), href: '#/meds' };
+  },
+  period(st, day, now, set) {
+    const c = cycleState(st, day, set.cycleUsual);
+    return { value: c.day ? `Day ${c.day}` : 'Not yet', sub: c.day ? (c.now ? 'Period' : 'Of your cycle') : 'Mark your last period', href: '#/period' };
   },
 };
 

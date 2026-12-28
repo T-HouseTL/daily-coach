@@ -93,6 +93,8 @@ const flow = () => [
   step('march', { secs: 60, rest: 10 }), step('plie', { reps: 12, rest: 20 }), step('chairTap', { secs: 45, rest: 15 }),
   step('horse', { secs: 30, rest: 15 }), step('armSwing', { secs: 60, rest: 0 }),
 ];
+// The least that still counts, for a day with no strength left. No kneeling, no floor.
+const tired = () => [step('march', { secs: 60, rest: 5 }), step('calfRaise', { reps: 10, rest: 5 }), step('bellyBreath', { secs: 60, rest: 0 })];
 // Slow floor work before bed.
 const stretch = () => [step('deepSquat', { secs: 40, rest: 10 }), step('kneeFlow', { reps: 6, rest: 10 }),
   ...sided('backTurn', { secs: 32, rest: 5 }), step('hipSwitch', { secs: 60, rest: 0 })];
@@ -122,6 +124,7 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'lymph') return healthFlags(s.health).noLymph ? null : { id, title: 'Lymph wake-up', steps: lymph() };
   if (id === 'walk') return { id, title: 'Brisk walk', steps: [step('march', { secs: 25 * 60, label: 'Walk outside if you can' })] };
   if (/^kegel[123]$/.test(id)) return { id, title: 'Kegels', steps: kegels(state, day) };
+  if (id === 'tired') return { id, title: 'Three easy minutes', steps: tired() };
   if (id === 'ground') return { id, title: 'Grounding', steps: ground() };
   if (id === 'dance') return { id, title: 'Dance', steps: s.figure === 'man' ? danceMan() : dance() };
   if (id === 'flow') return { id, title: 'Body flow', steps: flow() };

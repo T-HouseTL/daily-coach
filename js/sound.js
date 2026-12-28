@@ -44,7 +44,7 @@ let who = '', raw = null, map = null, audio = null, playing = [];
 async function load(id) {
   who = id; raw = map = audio = null;
   try {
-    const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?3`), fetch(`./assets/voice/${id}.json?3`)]);
+    const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?4`), fetch(`./assets/voice/${id}.json?4`)]);
     if (!a.ok || !b.ok) throw new Error('no voice');
     const [bytes, list] = [await a.arrayBuffer(), await b.json()];
     if (who !== id) return;

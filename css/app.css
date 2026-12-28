@@ -338,3 +338,34 @@ main:has(.breath-stage) > h1 { display: none; }
 .trend { min-width: 0; }
 .trend summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .shares { max-width: 44rem; margin: var(--s-3) 0; }
+
+/* Own habits, medicine, period */
+.habit { padding-block: var(--s-2); }
+.habit .rows { margin: 0; }
+.block-text { display: block; }
+.rows .grow > .bar { margin-top: var(--s-2); }
+.links li { padding: 0; }
+.links a { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: var(--tap); }
+.times { display: grid; gap: var(--s-2); margin-bottom: var(--s-3); }
+.medlines { display: grid; gap: var(--s-2); justify-items: start; margin-bottom: var(--s-3); }
+.medline { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-2); width: 100%; }
+.medrow { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--s-2); width: 100%; align-items: center; padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
+.medrow button { justify-self: start; }
+.doses { margin-bottom: var(--s-4); }
+.doses.due { background: var(--raised); border-radius: var(--radius); padding: var(--s-4); }
+.doses.due { margin-bottom: var(--s-3); }
+main > .cols:first-child .doses + .hero { margin-top: 0; }
+main > .cols:first-child .doses + .hero .hero-day { padding-top: 9.5rem; }
+.doses li { flex-wrap: wrap; }
+.doses .primary { margin-block: var(--s-3) var(--s-2); }
+.medbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); background: var(--raised); border-bottom: 1px solid var(--accent); }
+.tired { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.done-area.sit { border: 1px solid var(--field); border-radius: var(--radius); min-height: 10rem; }
+.cal { max-width: 26rem; }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); margin-block: var(--s-3); text-align: center; }
+.month button { padding: 0; aspect-ratio: 1; min-height: var(--tap); width: 100%; border-radius: 50%; background: transparent; border: 1px solid transparent; }
+.month button:disabled { color: var(--text-off); }
+.month .flow { background: var(--accent); color: var(--on-accent); }
+.month .spot, .month .light { background: var(--raised); color: var(--text); border-color: var(--accent); }
+.month .likely { border: 1px dashed var(--accent); color: var(--text); }
+.month button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; font-weight: 600; }

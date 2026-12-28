@@ -13,6 +13,7 @@ export const ACTIVITIES = [
   act('lymph', 'Lymph wake-up', 'session', 7, (s) => s.wake),
   act('morning', 'Morning strength', 'session', 20, (s) => after(s.wake, 10), { hint: 'Push-ups, plank and calves' }),
   act('ground', 'Grounding', 'session', 9, (s) => after(s.wake, 35), { on: false, hint: 'Barefoot on grass, sand or soil' }),
+  act('meditate', 'Meditation', 'sit', 15, (s) => after(s.wake, 45), { on: false, hint: '15 minutes without thoughts, with quiet music' }),
   act('kegel1', 'Kegels, morning', 'session', 2, () => '10:00', { title: 'Kegels' }),
   act('walk', 'Brisk walk', 'session', 25, (s) => s.walk),
   act('kegel2', 'Kegels, afternoon', 'session', 2, () => '15:00', { title: 'Kegels' }),

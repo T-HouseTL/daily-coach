@@ -1,7 +1,8 @@
 // Progress over a week, a month, 3 months, 6 months or a year. Pure: state in, plain values out.
+import { everOwn, isTick, ownTotal } from './own.js';
 import { addDays, dateKey, healthFlags } from './core.js';
 import { mondayOf } from './plan.js';
-import { settingsOf, allDays, pushupsOn, waterToday, weights, entry, ofKind } from './data.js';
+import { settingsOf, allDays, startDay, pushupsOn, waterToday, weights, entry, ofKind } from './data.js';
 import { eaten, foodOn, foodPlan } from './food.js';
 import { habitDay, habitRows, plankOn } from './habits.js';
 
@@ -30,7 +31,7 @@ const daysIn = (from, to) => { const out = []; for (let d = from; d <= to; d = a
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
 
 export function review(state, kind, today, back = 0) {
-  const set = settingsOf(state), flags = healthFlags(set.health), first = allDays(state)[0] || today;
+  const set = settingsOf(state), flags = healthFlags(set.health), first = startDay(state) || today;
   const now = bucketsOf(kind, today, back), before = bucketsOf(kind, today, back + 1);
   const from = now[0].from, to = now.at(-1).to < today ? now.at(-1).to : today;
   // Only days since the start count, and today only once something was done.
@@ -58,6 +59,8 @@ export function review(state, kind, today, back = 0) {
   if (!flags.noHold) list.push({ id: 'hold', name: 'Longest breath hold', unit: 's', digits: 0, bars: true, goal: 90, word: 'Best',
     get: (a, b) => { const x = days(a, b).flatMap((d) => ofKind(state, d, 'breath-').map((e) => e.secs)); return x.length ? Math.max(...x) : null; } });
   if (!flags.noWeight) list.push({ id: 'weight', name: 'Weight', unit: 'kg', digits: 1, goal: set.weightGoal, get: (a, b) => mean(inside(kg, a, b).map((x) => x.kg)) });
+  const sum = (x) => ownTotal(state, x.id, '0', '9');
+  for (const x of everOwn(state).filter((o) => !isTick(o) && (!o.off || sum(o)))) list.push({ id: `own-${x.id}`, name: x.name, unit: x.unit, digits: sum(x) % 1 ? 1 : 0, bars: true, word: 'Total', goal: null, get: (a, b) => ownTotal(state, x.id, a, b) || null });
   list.push({ id: 'waist', name: 'Waist', unit: 'cm', digits: 1, word: 'Latest', goal: null, get: (a, b) => inside(waist, a, b).at(-1)?.cm ?? null });
 
   const span = (b) => [b[0].from, b.at(-1).to];
