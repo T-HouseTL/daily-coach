@@ -110,10 +110,12 @@ summary { min-height: var(--tap); padding-block: var(--s-3); cursor: pointer; }
 .figure { position: relative; height: min(36vh, 26rem); background: var(--panel); border-radius: var(--radius); overflow: clip; }
 .demo-stage { position: absolute; inset: 0; }
 .figure canvas, .figure video { display: block; width: 100%; height: 100%; }
-.figure video { object-fit: contain; }
+.figure:has(video) { height: auto; aspect-ratio: 16 / 9; }
+.figure video { object-fit: cover; }
 .figure video.flipped { transform: scaleX(-1); }
 .figure-note { position: absolute; inset: 0; padding: var(--s-4); overflow: auto; }
 .figure-play { position: absolute; right: var(--s-2); bottom: var(--s-2); }
+.figure:has(video) .figure-play { top: var(--s-2); bottom: auto; }
 .player-panel { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
 .cues li { padding: var(--s-1) 0; }
 .mistake { color: var(--text-quiet); }

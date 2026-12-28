@@ -15,7 +15,7 @@ Plain HTML, CSS and JavaScript, no build step.
 
 - `js/core.js` all the rules: push-ups, plank, breath, fasting, day plan, calendar
 - `js/library.js` exercise texts
-- `js/demo.js` the exercise picture; add a video per exercise in `VIDEOS` and it replaces the drawn figure
+- `js/demo.js` the exercise picture; add `clip('move')` in `VIDEOS` and `assets/video/move-man.mp4` and `-woman.mp4`; it replaces the drawn figure
 - `js/moves.js`, `js/figure.js` the drawn stand-in figures; `tests/sheet.html` shows all poses
 - `js/screens/` the screens
 

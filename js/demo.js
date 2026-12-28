@@ -3,8 +3,9 @@
 import { h } from './ui.js';
 import { LIB } from './library.js';
 
-// Real videos, once filmed: { pushup: { man: './assets/video/pushup-man.mp4', woman: '...' } }
-export const VIDEOS = {};
+// The studio man and woman. Each file is one repetition as a loop; a move not listed here still uses the stand-in.
+const clip = (move) => ({ man: `./assets/video/${move}-man.mp4`, woman: `./assets/video/${move}-woman.mp4` });
+export const VIDEOS = { pushup: clip('pushup') };
 
 const fileFor = (move, sex) => LIB[move]?.video?.[sex] || VIDEOS[move]?.[sex] || '';
 
@@ -17,11 +18,13 @@ export function mountDemo(container, moveId, sex, { playing = true, speed = 1, f
   const stage = h('div', { class: 'demo-stage' });
   container.replaceChildren(stage, playBtn);
 
-  // tempo (seconds per repetition) keeps the stand-in in step with the spoken count
+  // tempo (seconds per repetition) keeps the picture in step with the spoken count
   const apply = () => {
     playBtn.textContent = playing ? 'Pause' : 'Play';
     if (video) {
-      video.playbackRate = speed;
+      // one loop is one repetition, so it keeps step with the spoken count too
+      const fit = tempo && video.duration ? video.duration / tempo : 1;
+      video.playbackRate = Math.min(4, Math.max(0.25, speed * fit));
       video.classList.toggle('flipped', flip);
       if (playing) video.play().catch(() => {}); else video.pause();
     } else if (trainer) {
@@ -56,6 +59,7 @@ export function mountDemo(container, moveId, sex, { playing = true, speed = 1, f
       drop();
       video = h('video', { src, loop: true, playsinline: true, preload: 'auto', 'aria-label': label });
       video.muted = true;
+      video.addEventListener('loadedmetadata', () => { if (!stale()) apply(); });
       video.addEventListener('error', () => { if (!stale()) cues(); });
       stage.append(video);
       apply();

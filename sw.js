@@ -1,5 +1,5 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL = `daily-coach-shell-${VERSION}`;
 const RUNTIME = `daily-coach-runtime-${VERSION}`;
 const FILES = [
