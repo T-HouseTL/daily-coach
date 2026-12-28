@@ -34,3 +34,39 @@
   --tap: 44px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+:root[data-look="white"] {
+  color-scheme: light;
+  --ground: #FFFFFF;
+  --panel: #F1F3F2;
+  --raised: #E6EBE8;
+  --field: #E3E6E4;
+  --line: #C3C9C5;
+  --stage: #B4BBB7;
+  --text: #1D1D20;
+  --text-quiet: #55585A;
+  --text-off: #7A7E80;
+  --accent: #007A33;
+  --accent-dark: #005F28;
+  --on-accent: #FFFFFF;
+  --warning: #B84A00;
+  --error: #B32020;
+  --scrim: rgb(20 20 24 / 0.55);
+}
+
+/* Pink: the lightness steps of graphite, tinted rose. */
+:root[data-look="pink"] {
+  --ground: #311D28;
+  --panel: #3D2532;
+  --raised: #482D3C;
+  --field: #533345;
+  --line: #644055;
+  --stage: #674B5A;
+  --text: #F4EDF0;
+  --text-quiet: #BFAEB7;
+  --text-off: #8F7A85;
+  --accent: #F07EC2;
+  --accent-dark: #BC5695;
+  --on-accent: #311D28;
+  --warning: #FF8A3D;
+  --error: #FF6B5E;
+}

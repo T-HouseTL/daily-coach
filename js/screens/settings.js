@@ -43,6 +43,11 @@ export function settings(root, ctx) {
   root.append(h('h1', null, 'Settings'));
   if (store.lastError) root.append(h('p', { class: 'warn', role: 'alert' }, store.lastError));
 
+  root.append(section('Look',
+    field('Background', h('select', { onchange: (e) => { if (!window.look.set(e.target.value)) toast('This browser will not keep the choice.'); } },
+      [['dark', 'Dark'], ['white', 'White'], ['pink', 'Pink'], ['phone', 'Same as my phone or computer']].map(([v, l]) => h('option', { value: v, selected: window.look.read() === v }, l))),
+    'Each phone and computer keeps its own choice.')));
+
   root.append(section('Times',
     field('Day starts', input('wake', 'time')), field('Weekend start', input('weekendStart', 'time')),
     h('p', null, h('a', { href: '#/plan' }, 'My plan: choose activities, times and days')),
