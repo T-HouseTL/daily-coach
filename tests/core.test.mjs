@@ -528,3 +528,43 @@ test('one health file brings weight, sleep and steps; typed numbers stay, steps 
   n = 2000; await sync.run(); assert.equal(at(today, 'steps').n, 3000);
   n = 4000; await sync.run(); assert.equal(at(today, 'steps').n, 4000);
 });
+
+test('food: a careful goal, blocked where unsafe, and corrected from real weight', async () => {
+  const { foodPlan, foodBlocked, foodProblem, eaten, FOODS } = await import('../js/food.js');
+  const { kcalNow } = await import('../js/longfast.js');
+  const build = ({ settings = {}, food = {}, n = 14, kcal = 0, kg = 80, loss = 0 } = {}) => {
+    const since = '2026-11-02', days = {}, v = (x) => ({ v: x, t: 1 });
+    for (let i = 0; i < Math.max(1, n); i++) {
+      const d = c.addDays(since, i), day = days[d] = { weight: { id: 'weight', t: 1, kg: kg - loss * i } };
+      if (kcal) day['food-1'] = { id: 'food-1', t: 1, at: 1, name: 'x', kcal, protein: 100 };
+    }
+    return { days, settings: Object.fromEntries(Object.entries({ height: 180, weightPace: 0.5, food: { on: true, sex: 'man', born: 1976, active: 1.3, since, ...food }, ...settings }).map(([k, x]) => [k, v(x)])) };
+  };
+  // 10*80 + 6.25*180 - 5*50 + 5 = 1680 at rest, x 1.3 = 2184
+  const hold = foodPlan(build(), '2026-11-03');
+  assert.deepEqual([hold.need, hold.goal, hold.losing, hold.protein, hold.last, hold.check], [2200, 2200, false, 130, null, '2026-11-16']);
+  assert.equal(foodPlan(build({ settings: { weightGoal: 75 } }), '2026-11-03').goal, 1650, 'half a kilo a week is 550 kcal less');
+  const small = foodPlan(build({ kg: 55, settings: { height: 160, weightGoal: 50, weightPace: 0.75 }, food: { sex: 'woman', born: 1966 } }), '2026-11-03');
+  assert.ok(small.goal >= 1200 && small.slower, 'never under the least');
+  // Weight steady on 2,600 a day: the real need is higher than the estimate, moved at most 200 at once.
+  const up = foodPlan(build({ kcal: 2600 }), '2026-11-16');
+  assert.deepEqual([up.need, up.last], [2400, '2026-11-15']);
+  assert.equal(foodPlan(build({ kcal: 2600 }), '2026-11-15').last, null, 'not before the 14 days are over');
+  const near = foodPlan(build({ kcal: 1700, loss: 0.5 / 7 }), '2026-11-16').need;
+  assert.ok(Math.abs(near - 2200) <= 50, `eating 1,700 and losing half a kilo means about 2,250: ${near}`);
+  assert.equal(foodPlan(build({ kcal: 500 }), '2026-11-16').last, null, 'half logged days teach nothing');
+  const many = foodPlan(build({ kcal: 6000, n: 140 }), '2027-03-22').need;
+  assert.ok(many <= 2750, `the correction has an end: ${many}`);
+  assert.equal(foodPlan(build({ settings: { fastPlan: '5:2', lightDays: [1, 4] } }), '2026-11-05').goal, 600);
+  const ill = foodPlan(build({ settings: { weightGoal: 70, health: { organ: true } } }), '2026-11-03');
+  assert.deepEqual([ill.goal, ill.protein], [2200, null]);
+  for (const k of ['under18', 'pregnant', 'eating']) assert.ok(foodBlocked(build({ settings: { health: { [k]: true } } })), k);
+  assert.equal(foodProblem({ kg: 80, height: 180, born: 1976, year: 2026 }), '');
+  assert.ok(foodProblem({ kg: 60, height: 170, born: 2009, year: 2026 }));
+  const now = +new Date('2026-12-29T12:00'), day = '2026-12-29';
+  const st = { settings: {}, days: { [day]: { 'food-1': { id: 'food-1', t: 1, at: now - 1000, kcal: 200, protein: 20 }, 'kcal-1': { id: 'kcal-1', t: 1, at: now - 500, kcal: 100 } } } };
+  assert.equal(eaten(st, day).kcal, 300);
+  assert.equal(kcalNow(st, { start: now - 5000, hours: 24, kcal: 500 }, now).sum, 300, 'food noted anywhere counts in a long fast');
+  // Protein alone cannot hold more energy than the whole food.
+  for (const [n, k, p] of Object.values(FOODS).flat()) assert.ok(k > 0 && p * 4 <= k * 1.02, n);
+});

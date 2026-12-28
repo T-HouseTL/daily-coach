@@ -13,6 +13,7 @@ import { moves } from './screens/moves.js';
 import { plan } from './screens/plan.js';
 import { quit } from './screens/quit.js';
 import { body } from './screens/body.js';
+import { food } from './screens/food.js';
 import { progress } from './screens/progress.js';
 import { weight } from './screens/weight.js';
 import { settings } from './screens/settings.js';
@@ -30,7 +31,7 @@ const sync = createSync(store, storage);
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 // live screens redraw when data changes; the others run their own timers
-const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], body: [body, true], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
+const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], plan: [plan, false], quit: [quit, false], body: [body, true], food: [food, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
 let cleanup = null;
 
 const ctx = {

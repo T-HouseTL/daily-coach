@@ -3,6 +3,7 @@ import { schedule, dueNow, fastState, eatingWindow, healthFlags, dateKey, daysBe
 import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays, weights, entry } from '../data.js';
 import { activeQuits, quitState, since } from '../quit.js';
 import { hm } from '../body.js';
+import { eaten, foodOn, foodPlan } from '../food.js';
 import { pushupsFor } from '../sessions.js';
 import { longState } from '../longfast.js';
 import { LIB } from '../library.js';
@@ -93,6 +94,9 @@ export function today(root, ctx) {
   const steps = entry(st, day, 'steps'), sleep = entry(st, day, 'sleep');
   const bodyTile = h('a', { class: 'tile', href: '#/body' }, h('span', { class: 'num' }, steps ? steps.n.toLocaleString('en-GB') : sleep ? hm(sleep.mins) : 'Sleep, steps'),
     h('span', { class: 'quiet' }, steps ? `Steps${sleep ? `, slept ${hm(sleep.mins)}` : ''}` : sleep ? 'Slept last night' : 'From your phone or watch'));
+  const plan = foodOn(st) ? foodPlan(st, day) : null, ate = plan && eaten(st, day);
+  const foodTile = plan ? h('a', { class: 'tile', href: '#/food' }, h('span', { class: 'num' }, `${ate.kcal.toLocaleString('en-GB')} kcal`),
+    h('span', { class: 'quiet' }, `Food, goal ${plan.goal.toLocaleString('en-GB')}. Protein ${ate.protein}${plan.protein ? ` of ${plan.protein}` : ''} g`)) : null;
   const quits = activeQuits(st), q = quits[0];
   const quitTile = h('a', { class: 'tile', href: '#/quit' }, h('span', { class: 'num' }, q ? since(quitState(st, q, Date.now()).free) : 'Quit a habit'),
     h('span', { class: 'quiet' }, q ? `Free of: ${q.name}${quits.length > 1 ? `, and ${quits.length - 1} more` : ''}` : 'Smoking, sugar, anything'));
@@ -148,9 +152,9 @@ export function today(root, ctx) {
     store.lastError ? h('p', { class: 'warn', role: 'alert' }, store.lastError) : '',
     h('div', { class: 'cols' },
       h('div', null, nowCard, next || '', missedLine || '', whole,
-        h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), more),
+        h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), foodTile || flags.noWeight ? '' : h('p', { class: 'planlink' }, h('a', { href: '#/food' }, 'Count calories and protein')), more),
       h('div', null,
-        h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || '', bodyTile, quitTile),
+        h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || '', foodTile || '', bodyTile, quitTile),
         easy || '', tooMuch || '',
         h('div', { class: 'desk' }, ctx.desk.panel()),
         retest || '', backup || '', syncLine || '')),

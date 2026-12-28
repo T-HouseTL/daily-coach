@@ -78,6 +78,8 @@ export function weight(root, ctx) {
       ctx.rerender();
     }, 'primary'), note));
 
+  root.append(h('p', { class: 'planlink' }, h('a', { href: '#/food' }, 'Calories and protein')));
+
   const picture = chart(list, set.weightGoal, today);
   if (picture) root.append(section('Last 90 days', picture));
 

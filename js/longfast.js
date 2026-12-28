@@ -16,7 +16,7 @@ export function longState(f, now) {
 // Food noted in the present 24 hours of the fast.
 export function kcalNow(state, f, now) {
   const from = f.start + Math.floor(Math.max(0, now - f.start) / (24 * HOUR)) * 24 * HOUR;
-  const list = [0, -1].flatMap((n) => ofKind(state, addDays(dateKey(new Date(now)), n), 'kcal-').map((e) => ({ ...e, day: addDays(dateKey(new Date(now)), n) })))
+  const list = [0, -1].flatMap((n) => ['kcal-', 'food-'].flatMap((kind) => ofKind(state, addDays(dateKey(new Date(now)), n), kind)).map((e) => ({ ...e, day: addDays(dateKey(new Date(now)), n) })))
     .filter((e) => e.at >= from && e.at <= now).sort((a, b) => a.at - b.at);
   return { sum: list.reduce((a, e) => a + e.kcal, 0), last: list.at(-1) || null };
 }

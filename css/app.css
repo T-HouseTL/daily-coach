@@ -106,6 +106,7 @@ small { display: block; }
 .time { color: var(--text-quiet); min-width: 3.25rem; }
 .missed { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; font-size: var(--t-15); }
 .missed .grow { flex: 1 1 14rem; }
+input[type="search"] { width: 100%; max-width: 26rem; margin-bottom: var(--s-3); }
 input[type="number"], input[type="password"] { width: 100%; max-width: 14rem; }
 summary { min-height: var(--tap); padding-block: var(--s-3); cursor: pointer; }
 .more > * + * { margin-top: var(--s-2); }

@@ -1,9 +1,10 @@
 // The habits table: which habits a day held, and how far each was taken. Pure: state in, plain values out.
-import { schedule, addDays, weekday, healthFlags, weightTrend } from './core.js';
+import { schedule, addDays, dateKey, weekday, healthFlags, weightTrend } from './core.js';
 import { settingsOf, statusOf, dayRecord, waterToday, pushupsOn, ofKind, allDays, weights, entry, breathResults } from './data.js';
 import { longHistory } from './longfast.js';
 import { activeQuits, quitDay } from './quit.js';
 import { hm } from './body.js';
+import { eaten, foodOn, foodPlan } from './food.js';
 
 export const plankOn = (state, day) => ofKind(state, day, 'set-').filter((e) => e.move === 'plank').reduce((s, e) => s + (e.secs || 0), 0);
 const TICKS = [['weigh', 'Weigh-in'], ['lymph', 'Lymph wake-up'], ['morning', 'Morning set'], ['evening', 'Evening set'], ['calisthenics', 'Calisthenics'],
@@ -21,7 +22,7 @@ function amount(got, goal, text, today, day) {
 export function habitDay(state, day, today) {
   const set = settingsOf(state), first = allDays(state)[0], out = {};
   const quits = activeQuits(state), free = Object.fromEntries(quits.map((q) => [`quit-${q.id}`, { is: quitDay(state, q, day, today) }]));
-  const ids = [...['pushups', 'plank', 'water', 'steps', 'sleep'], ...TICKS.map((x) => x[0])];
+  const ids = [...['pushups', 'plank', 'water', 'steps', 'sleep', 'protein'], ...TICKS.map((x) => x[0])];
   if (!first || day < first) return { ...Object.fromEntries(ids.map((id) => [id, { is: 'free' }])), ...free };
   const rec = dayRecord(state, day), plan = schedule(set, day, rec).map((i) => i.id), status = statusOf(state, day);
   const push = pushupsOn(state, day), plank = plankOn(state, day), water = waterToday(state, day);
@@ -34,6 +35,8 @@ export function habitDay(state, day, today) {
   const steps = entry(state, day, 'steps')?.n, sleep = entry(state, day, 'sleep')?.mins;
   out.steps = steps ? amount(steps, set.stepGoal, `${(steps / 1000).toFixed(1)}k`, today, day) : { is: 'free' };
   out.sleep = sleep ? amount(sleep, set.sleepGoal * 60, `${(sleep / 60).toFixed(1)}h`, today, day) : { is: 'free' };
+  const ate = eaten(state, day).protein, want = ate && foodOn(state) ? foodPlan(state, today)?.protein : 0;
+  out.protein = want ? amount(ate, want, `${ate}g`, today, day) : { is: 'free' };
   Object.assign(out, free);
   for (const [id] of TICKS) {
     const want = plan.filter((x) => (id === 'kegel' ? /^kegel/.test(x) : x === id));
@@ -43,9 +46,11 @@ export function habitDay(state, day, today) {
   return out;
 }
 
+const proteinRow = (state) => { const g = foodOn(state) && foodPlan(state, dateKey(new Date()))?.protein; return g ? [['protein', `Protein, ${g} g`]] : []; };
+
 export function habitRows(state) {
   const set = settingsOf(state), flags = healthFlags(set.health);
-  return [['pushups', '100 push-ups'], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(set.waterGoal)} l`], ['steps', `Steps, ${set.stepGoal.toLocaleString('en-GB')}`], ['sleep', `Sleep, ${set.sleepGoal} h`], ...TICKS, ...extra(state)]
+  return [['pushups', '100 push-ups'], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(set.waterGoal)} l`], ['steps', `Steps, ${set.stepGoal.toLocaleString('en-GB')}`], ['sleep', `Sleep, ${set.sleepGoal} h`], ...proteinRow(state), ...TICKS, ...extra(state)]
     .filter(([id]) => !(id === 'weigh' && flags.noWeight) && !(id === 'lymph' && flags.noLymph) && !(id === 'eatclose' && flags.noFast));
 }
 
@@ -88,6 +93,8 @@ export function goals(state, today) {
   const walked = lately('steps', 'n'), slept = lately('sleep', 'mins');
   if (walked.length) list.push({ name: 'Steps a day', note: 'average of the week', now: Math.round(avg(walked)).toLocaleString('en-GB'), goal: set.stepGoal.toLocaleString('en-GB'), share: share(avg(walked), set.stepGoal), href: '#/body' });
   if (slept.length) list.push({ name: 'Sleep a night', note: 'average of the week', now: hm(avg(slept)), goal: `${set.sleepGoal} h`, share: share(avg(slept), set.sleepGoal * 60), href: '#/body' });
+  const plan = foodOn(state) ? foodPlan(state, today) : null, fed = plan ? last.filter((d) => d < today).map((d) => eaten(state, d)).filter((e) => e.kcal) : [];
+  if (fed.length) list.push({ name: 'Food a day', note: 'average of logged days', now: `${Math.round(avg(fed.map((e) => e.kcal))).toLocaleString('en-GB')} kcal`, goal: plan.goal.toLocaleString('en-GB'), share: null, href: '#/food' });
   const scale = weights(state), kg = weightTrend(scale, scale.at(-1)?.day);
   if (!flags.noWeight) {
     const start = scale[0]?.kg, goal = set.weightGoal;

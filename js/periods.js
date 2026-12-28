@@ -2,6 +2,7 @@
 import { addDays, dateKey, healthFlags } from './core.js';
 import { mondayOf } from './plan.js';
 import { settingsOf, allDays, pushupsOn, waterToday, weights, entry, ofKind } from './data.js';
+import { eaten, foodOn, foodPlan } from './food.js';
 import { habitDay, habitRows, plankOn } from './habits.js';
 
 export const PERIODS = {
@@ -48,6 +49,12 @@ export function review(state, kind, today, back = 0) {
   const seen = (id, f) => (a, b) => mean(days(a, b).map((d) => f(entry(state, d, id))).filter(Boolean));
   list.push({ id: 'steps', name: 'Steps a day', unit: '', digits: 0, bars: true, goal: set.stepGoal, note: 'days with a number', get: seen('steps', (e) => e?.n) });
   list.push({ id: 'sleep', name: 'Sleep a night', unit: 'h', digits: 1, bars: true, goal: set.sleepGoal, note: 'nights with a number', get: seen('sleep', (e) => e && e.mins / 60) });
+  const plan = foodOn(state) ? foodPlan(state, today) : null;
+  if (plan) {
+    const fed = (key) => (a, b) => mean(days(a, b).filter((d) => d < today).map((d) => eaten(state, d)[key]).filter(Boolean));
+    list.push({ id: 'food', name: 'Food a day', unit: 'kcal', digits: 0, bars: true, goal: plan.light ? null : plan.goal, note: 'finished days with food logged', get: fed('kcal') },
+      { id: 'protein', name: 'Protein a day', unit: 'g', digits: 0, bars: true, goal: plan.protein, note: 'finished days with food logged', get: fed('protein') });
+  }
   if (!flags.noHold) list.push({ id: 'hold', name: 'Longest breath hold', unit: 's', digits: 0, bars: true, goal: 90, word: 'Best',
     get: (a, b) => { const x = days(a, b).flatMap((d) => ofKind(state, d, 'breath-').map((e) => e.secs)); return x.length ? Math.max(...x) : null; } });
   if (!flags.noWeight) list.push({ id: 'weight', name: 'Weight', unit: 'kg', digits: 1, goal: set.weightGoal, get: (a, b) => mean(inside(kg, a, b).map((x) => x.kg)) });
