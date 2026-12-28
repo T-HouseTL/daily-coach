@@ -23,7 +23,7 @@ export const pushupsOn = (state, day) => ofKind(state, day, 'set-').filter((e) =
 
 // Test history, oldest first: [{day, value}]
 export const testHistory = (state, kind) => allDays(state)
-  .map((day) => ({ day, value: entry(state, day, `test-${kind}`)?.value }))
+  .map((day) => ({ day, value: entry(state, day, `test-${kind}`)?.value, guess: !!entry(state, day, `test-${kind}`)?.guess }))
   .filter((x) => x.value !== undefined);
 export const latestTest = (state, kind) => testHistory(state, kind).at(-1) || null;
 

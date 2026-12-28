@@ -5,7 +5,7 @@ A private daily plan: push-ups, planks, calisthenics, calves, kegels, lymph stro
 Not medical advice.
 
 ## On the iPhone
-Open the page in Safari, tap Share, then Add to Home Screen, and use it from there. Reminders come through the calendar: Settings, Calendar reminders.
+Open the page in Safari. Tap the page button beside the address, then Share, then Add to Home Screen (under View More if you do not see it). Use the app from its icon: links in calendar reminders open Safari, which keeps separate data. Reminders come through the calendar: Settings, Calendar reminders.
 
 ## Change it
 Plain HTML, CSS and JavaScript, no build step.

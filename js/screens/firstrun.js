@@ -11,7 +11,9 @@ export function firstrun(root, ctx) {
 
   function one() {
     const water = h('input', { type: 'number', inputmode: 'numeric', min: 500, max: 4000, step: 100, value: answers.water, oninput: (e) => { answers.water = Number(e.target.value); } });
+    const inSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && navigator.standalone === false;
     view.replaceChildren(...head(1, 'Who is training?'),
+      inSafari ? h('p', { class: 'note card' }, 'Already set up on your Home Screen? Then close this page and open Daily Coach from its icon.') : '',
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Figure' }, ['man', 'woman'].map((x) => h('button', {
         type: 'button', 'aria-pressed': String(answers.figure === x), onclick: () => { answers.figure = x; answers.water = x === 'man' ? 2000 : 1600; one(); },
       }, x === 'man' ? 'Man' : 'Woman'))),
@@ -25,7 +27,7 @@ export function firstrun(root, ctx) {
     const token = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'GitHub token' });
     const note = h('p', { class: 'warn', role: 'alert' });
     view.replaceChildren(h('h1', null, 'Connect this device'),
-      h('p', null, 'Turn on Devices in Settings on the first device. Then paste the same GitHub token here.'),
+      h('p', null, 'On the first device, open Settings and turn on Computer and phone together. Then paste the same GitHub token here.'),
       field('GitHub token', token),
       button('Connect', async (e) => {
         if (!token.value.trim()) return;
@@ -57,7 +59,7 @@ export function firstrun(root, ctx) {
         const value = (v, fallback) => (v === '' ? fallback : Math.max(0, Math.floor(Number(v))));
         const ok = [
           store.set('figure', answers.figure), store.set('waterGoal', answers.water || 2000), store.set('health', answers.health),
-          store.put(day, 'test-pushup', { value: value(answers.push, 6) }), store.put(day, 'test-plank', { value: value(answers.plank, 20) }),
+          store.put(day, 'test-pushup', { value: value(answers.push, 6), guess: answers.push === '' }), store.put(day, 'test-plank', { value: value(answers.plank, 20), guess: answers.plank === '' }),
           store.set('setupDone', true),
         ].every(Boolean);
         if (!ok) { note.textContent = store.lastError; return; }

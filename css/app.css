@@ -69,7 +69,7 @@ small { display: block; }
 .grow { flex: 1; min-width: 0; }
 
 .block { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
-.block > div:not(.row):not(.seg):not(.scroll) { width: 100%; }
+.block > div:not(.row):not(.seg) { width: 100%; }
 .block ul, .block ol { align-self: stretch; }
 .field { display: flex; flex-direction: column; gap: var(--s-1); align-items: flex-start; margin-bottom: var(--s-3); }
 .check { display: flex; align-items: center; gap: var(--s-3); min-height: var(--tap); cursor: pointer; }
@@ -85,6 +85,10 @@ small { display: block; }
 
 .rows { list-style: none; }
 .rows li { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+/* Progress, one row per day */
+.days li { align-items: baseline; }
+.days .day { min-width: 6.5rem; }
+.days .grow > .quiet { display: block; }
 .time { color: var(--text-quiet); min-width: 3.25rem; }
 .missed { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; font-size: var(--t-15); }
 .missed .grow { flex: 1 1 14rem; }
@@ -134,10 +138,6 @@ summary { min-height: var(--tap); padding-block: var(--s-3); cursor: pointer; }
 
 .list { list-style: none; width: 100%; }
 .list a { display: flex; align-items: center; min-height: var(--tap); border-bottom: 1px solid var(--line); text-decoration: none; }
-.scroll { overflow-x: auto; max-width: 100%; align-self: stretch; }
-table { border-collapse: collapse; font-size: var(--t-15); width: 100%; }
-th, td { text-align: left; padding: var(--s-2) var(--s-3) var(--s-2) 0; border-bottom: 1px solid var(--line); white-space: nowrap; font-weight: 400; }
-thead th { color: var(--text-quiet); }
 .facts li { padding: var(--s-2) 0; }
 .firstrun { display: flex; flex-direction: column; gap: var(--s-4); max-width: 32rem; margin-inline: auto; }
 
@@ -155,7 +155,7 @@ thead th { color: var(--text-quiet); }
   .player { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   .player h1 { grid-column: 1 / -1; }
   .figure { height: min(70vh, 38rem); }
-  main > .block, main > .now, main > .scroll, main > .note, main > h1 + p { max-width: 44rem; }
+  main > .block, main > .now, main > .note, main > h1 + p { max-width: 44rem; }
   .toast { bottom: var(--s-5); }
 }
 

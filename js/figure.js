@@ -239,12 +239,12 @@ export class Trainer {
     this.canvas = canvas;
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.BasicShadowMap; // PCF compares inside the texture unit and drew the whole floor dark in WebKit;
     this.r.toneMapping = THREE.NeutralToneMapping; this.r.toneMappingExposure = 1.05;
     this.scene = new THREE.Scene();
     this.scene.add(new THREE.HemisphereLight(0xf2f4ff, 0x55555f, 1.5));
     const key = new THREE.DirectionalLight(0xfff3e4, 2.6); key.position.set(2.2, 3.6, 2.4); key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 1.9, bottom: -1.6, near: 0.5, far: 8 }); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
+    key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 1.9, bottom: -1.6, near: 0.5, far: 8 }); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02;
     const rim = new THREE.DirectionalLight(0xbfd0ff, 1.5); rim.position.set(-2.5, 2.2, -2.5);
     this.scene.add(key, rim);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), new THREE.ShadowMaterial({ opacity: 0.38 }));

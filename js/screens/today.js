@@ -119,7 +119,7 @@ export function today(root, ctx) {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const safari = ios && navigator.standalone === false
     ? h('section', { class: 'note card' }, h('h2', null, 'Put this on your Home Screen'),
-      h('p', null, 'Tap Share, then Add to Home Screen, and open it from there. The Home Screen app keeps its own data, so set it up there.')) : null;
+      h('p', null, 'Tap the page button beside the address, then Share, then Add to Home Screen. If you do not see it, tap View More first. The Home Screen app keeps its own data, so set it up there.')) : null;
 
   root.append(
     safari || '',

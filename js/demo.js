@@ -67,13 +67,15 @@ export function mountDemo(container, moveId, sex, { playing = true, speed = 1, f
         const { Trainer } = await import('./figure.js');
         if (stale()) return;
         const canvas = h('canvas', { role: 'img' });
-        stage.append(canvas);
+        const wait = h('p', { class: 'figure-note quiet', role: 'status' }, 'Loading the figure');
+        stage.append(canvas, wait);
         trainer = new Trainer(canvas);
       }
       trainer.canvas.setAttribute('aria-label', label);
       trainer.flip = flip;
       trainer.playing = playing;
       await trainer.show(moveId, sex);
+      stage.querySelector('p.figure-note')?.remove();
       if (!stale()) apply();
     } catch {
       if (!stale()) cues();

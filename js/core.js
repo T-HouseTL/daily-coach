@@ -232,7 +232,7 @@ function vevent({ uid, title, time, minutes, days, url, from }) {
     `DTEND:${stamp(end >= 1440 ? addDays(day, 1) : day, fromMin(end))}`,
     days ? `RRULE:FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(',')}` : 'RRULE:FREQ=DAILY',
     `SUMMARY:${escapeText(title)}`,
-    `DESCRIPTION:${escapeText(`Open: ${url}`)}`,
+    `DESCRIPTION:${escapeText(`On the iPhone, open Daily Coach from its icon. On the computer: ${url}`)}`,
     `URL:${url}`,
     'BEGIN:VALARM',
     'ACTION:DISPLAY',

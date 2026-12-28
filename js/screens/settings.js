@@ -73,6 +73,7 @@ export function settings(root, ctx) {
       h('li', null, 'Choose New Calendar in iCloud, then the iPhone gets it too.'),
       h('li', null, 'To change times, delete that calendar first.'),
       h('li', null, 'Then add the new file again.')),
+    h('p', null, 'When a reminder comes on the iPhone, open Daily Coach from its icon. The link in the reminder opens Safari, which keeps separate data.'),
     h('p', { class: 'quiet' }, 'The weekend start moves only the morning reminder. A late start does not move the calendar.')));
 
   const token = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false' });
