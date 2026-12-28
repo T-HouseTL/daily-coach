@@ -1,9 +1,10 @@
 // Optional sync through the owner's own secret gist. The token stays in this browser only.
-import { merge, sameData } from './core.js';
+import { merge, sameData, parseWeights, dateKey } from './core.js';
 import { validate, empty } from './store.js';
 
 const API = 'https://api.github.com';
 export const FILE = 'daily-coach-data.json';
+export const WEIGHT_FILE = 'daily-coach-weight.txt'; // written by the iPhone shortcut, only read here
 const TOKEN = 'daily-coach-token';
 const GIST = 'daily-coach-gist';
 const LAST = 'daily-coach-last-sync';
@@ -58,6 +59,17 @@ export function createSync(store, storage, fetcher = (...a) => fetch(...a)) {
     return '';
   }
 
+  // A typed or removed weight wins over the one from Health.
+  function takeWeights(text) {
+    const days = {};
+    for (const { day, kg } of parseWeights(text, dateKey(new Date()))) {
+      const old = store.state.days[day]?.weight;
+      if (old && (old.deleted || old.src !== 'health' || old.kg === kg)) continue;
+      days[day] = { weight: { id: 'weight', kg, src: 'health', t: Math.max(Date.now(), (old?.t || 0) + 1) } };
+    }
+    if (Object.keys(days).length && !store.apply({ ...empty(), days }, { local: false })) throw new SyncError(store.lastError);
+  }
+
   async function round() {
     let id = read(GIST);
     let gist = id ? await call(`/gists/${encodeURIComponent(id)}`) : null;
@@ -71,6 +83,7 @@ export function createSync(store, storage, fetcher = (...a) => fetch(...a)) {
       const text = f.truncated ? await whole(f.raw_url) : f.content;
       try { remote = validate(JSON.parse(text)); } catch (e) { throw new SyncError(`The sync file cannot be read. ${e.message}`); }
       if (!store.apply(remote, { local: false })) throw new SyncError(store.lastError);
+      takeWeights(gist.files[WEIGHT_FILE]?.content || '');
     }
     const merged = merge(store.state, remote);
     if (!gist || !sameData(merged, remote)) {
@@ -87,6 +100,7 @@ export function createSync(store, storage, fetcher = (...a) => fetch(...a)) {
   const api = {
     error: '',
     get on() { return !!read(TOKEN); },
+    get gist() { return read(TOKEN) && read(GIST); },
     get last() { return Number(read(LAST)) || 0; },
     onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     connect(token) {

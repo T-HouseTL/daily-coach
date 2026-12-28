@@ -21,7 +21,9 @@ export const plankFor = (state, day) => plankPlan({ best: latestTest(state, 'pla
 
 function strength(state, day, part) {
   const p = pushupsFor(state, day);
-  const steps = p[part].sets.map((reps, i) => step(p.variation, { reps, rest: p.rest, label: `Push-up set ${i + 1} of ${p[part].sets.length}` }));
+  // Sets take turns: hands wide for the chest, then hands close for the triceps.
+  const pair = p.variation === 'inclinePushup' ? ['inclinePushup', 'inclineClosePushup'] : ['widePushup', 'closePushup'];
+  const steps = p[part].sets.map((reps, i) => step(pair[i % 2], { reps, rest: p.rest, label: `${i % 2 ? 'Triceps' : 'Chest'}, set ${i + 1} of ${p[part].sets.length}` }));
   const plank = plankFor(state, day);
   plank.sets.forEach((secs, i) => steps.push(step('plank', { secs, rest: plank.rest, label: `Plank ${i + 1} of ${plank.sets.length}` })));
   for (let i = 1; i <= 3; i++) steps.push(step('calfRaise', { reps: 20, rest: 20, label: `Calf raise set ${i} of 3` }));
@@ -45,8 +47,15 @@ function circuit(state, day, letter) {
   return steps;
 }
 
+// Light cupped claps, nine on each spot, from the collarbones down; then the slow strokes.
+const claps = () => {
+  const nine = { reps: 9, rest: 5 };
+  return [step('clapHands', nine), ...sided('clapCollar', nine), ...sided('clapArmpit', nine), ...sided('clapElbow', nine),
+    step('clapBelly', nine), step('clapGroin', nine), step('clapKnee', nine)];
+};
+
 function lymph() {
-  return [step('lymphNeck', { secs: 60, rest: 5 }), ...sided('lymphArm', { secs: 30, rest: 5 }),
+  return [...claps(), step('lymphNeck', { secs: 60, rest: 5 }), ...sided('lymphArm', { secs: 30, rest: 5 }),
     step('lymphBelly', { secs: 60, rest: 5 }), ...sided('lymphLeg', { secs: 30, rest: 5 })];
 }
 

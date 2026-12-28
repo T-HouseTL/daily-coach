@@ -6,6 +6,7 @@ import { LIB } from './library.js';
 // The studio man and woman. Each file is one repetition as a loop; a move not listed here still uses the stand-in.
 const clip = (move) => ({ man: `./assets/video/${move}-man.mp4`, woman: `./assets/video/${move}-woman.mp4` });
 export const VIDEOS = Object.fromEntries(['pushup', 'inclinePushup', 'plank', 'calfRaise', 'march', 'soleus', 'bellyBreath', 'lymphNeck', 'lymphBelly', 'hipFlexor', 'kegel', 'lymphArm'].map((m) => [m, clip(m)]));
+VIDEOS.widePushup = VIDEOS.pushup; // hands a little wide already; until its own clip is made
 
 const fileFor = (move, sex) => LIB[move]?.video?.[sex] || VIDEOS[move]?.[sex] || '';
 

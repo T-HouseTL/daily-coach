@@ -1,0 +1,81 @@
+// The habits table: which habits a day held, and how far each was taken. Pure: state in, plain values out.
+import { schedule, addDays, weekday, healthFlags, weightTrend } from './core.js';
+import { settingsOf, statusOf, dayRecord, waterToday, pushupsOn, ofKind, allDays, weights, entry, breathResults } from './data.js';
+
+export const plankOn = (state, day) => ofKind(state, day, 'set-').filter((e) => e.move === 'plank').reduce((s, e) => s + (e.secs || 0), 0);
+const TICKS = [['weigh', 'Weigh-in'], ['lymph', 'Lymph wake-up'], ['morning', 'Morning set'], ['evening', 'Evening set'], ['calisthenics', 'Calisthenics'],
+  ['flow', 'Body flow'], ['walk', 'Brisk walk'], ['kegel', 'Kegels, 3 a day'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch']];
+const litres = (ml) => (ml / 1000).toFixed(1);
+
+// One cell: done, part (with a number), missed, open (today or later) or free (not planned, or before the start).
+function amount(got, goal, text, today, day) {
+  if (got >= goal) return { is: 'done' };
+  if (got > 0) return { is: 'part', text };
+  return { is: day >= today ? 'open' : 'missed' };
+}
+
+export function habitDay(state, day, today) {
+  const set = settingsOf(state), first = allDays(state)[0], out = {};
+  const ids = [...['pushups', 'plank', 'water'], ...TICKS.map((x) => x[0])];
+  if (!first || day < first) return Object.fromEntries(ids.map((id) => [id, { is: 'free' }]));
+  const rec = dayRecord(state, day), plan = schedule(set, day, rec).map((i) => i.id), status = statusOf(state, day);
+  const push = pushupsOn(state, day), plank = plankOn(state, day), water = waterToday(state, day);
+  const strength = plan.includes('morning') && !set.restDays.includes(weekday(day));
+  out.pushups = strength || push ? amount(push, 100, String(push), today, day) : { is: 'free' };
+  out.plank = strength || plank ? amount(plank, 120, `${plank}s`, today, day) : { is: 'free' };
+  out.water = amount(water, set.waterGoal, litres(water), today, day);
+  for (const [id] of TICKS) {
+    const want = plan.filter((x) => (id === 'kegel' ? /^kegel/.test(x) : x === id));
+    const did = Object.keys(status).filter((x) => (id === 'kegel' ? /^kegel/.test(x) : x === id) && status[x] === 'done').length;
+    out[id] = want.length || did ? amount(did, want.length || 1, String(did), today, day) : { is: 'free' };
+  }
+  return out;
+}
+
+export function habitTable(state, today, monday) {
+  const flags = healthFlags(settingsOf(state).health);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const month = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).map((d) => habitDay(state, d, today));
+  const week = days.map((d) => habitDay(state, d, today));
+  const count = (list, id) => {
+    const real = list.map((x) => x[id].is);
+    return { done: real.filter((x) => x === 'done').length, of: real.filter((x) => x !== 'free').length, closed: real.filter((x) => x === 'done' || x === 'missed' || x === 'part').length };
+  };
+  const rows = [['pushups', '100 push-ups'], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(settingsOf(state).waterGoal)} l`], ...TICKS]
+    .filter(([id]) => !(id === 'weigh' && flags.noWeight) && !(id === 'lymph' && flags.noLymph) && !(id === 'eatclose' && flags.noFast))
+    .map(([id, name]) => {
+      const m = count(month, id);
+      return { id, name, cells: week.map((x) => x[id]), week: count(week, id), month: m.closed ? Math.round(100 * m.done / m.closed) : null };
+    })
+    .filter((r) => r.week.of || r.month !== null);
+  return { days, rows, done: rows.reduce((a, r) => a + r.week.done, 0), of: rows.reduce((a, r) => a + r.week.of, 0) };
+}
+
+// The long goals: where you are, where you are going, and the share of the way.
+export function goals(state, today) {
+  const set = settingsOf(state), flags = healthFlags(set.health);
+  const last = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
+  const share = (now, goal) => Math.max(0, Math.min(1, now / goal));
+  const best = (f) => Math.max(0, ...last.map((d) => f(state, d)));
+  const push = best(pushupsOn), plank = best(plankOn);
+  const list = [
+    { name: 'Push-ups in a day', note: 'best of 7 days', now: String(push), goal: '100', share: share(push, 100) },
+    { name: 'Plank in a day', note: 'best of 7 days', now: `${plank} s`, goal: '120 s', share: share(plank, 120) },
+  ];
+  if (!flags.noHold) {
+    const hold = Math.max(0, ...breathResults(state).slice(-7));
+    list.push({ name: 'Breath hold', note: 'best of 7 holds', now: `${Math.round(hold)} s`, goal: '90 s', share: share(hold, 90) });
+  }
+  const wet = last.filter((d) => d < today).map((d) => waterToday(state, d)).filter(Boolean);
+  const ml = wet.length ? wet.reduce((a, b) => a + b, 0) / wet.length : waterToday(state, today);
+  list.push({ name: 'Water a day', note: wet.length ? 'average of the week' : 'today', now: `${litres(ml)} l`, goal: `${litres(set.waterGoal)} l`, share: share(ml, set.waterGoal) });
+  const scale = weights(state), kg = weightTrend(scale, scale.at(-1)?.day);
+  if (!flags.noWeight) {
+    const start = scale[0]?.kg, goal = set.weightGoal;
+    list.push({ name: 'Weight', note: kg && start - kg >= 0.05 ? `${(start - kg).toFixed(1)} kg lost` : '7-day average', now: kg ? `${kg.toFixed(1)} kg` : 'none yet', goal: goal ? `${goal.toFixed(1)} kg` : 'not set',
+      share: kg && goal ? (kg <= goal ? 1 : share(start - kg, start - goal)) : 0, href: '#/weight' });
+  }
+  const waist = allDays(state).map((d) => entry(state, d, 'waist')?.cm).filter(Boolean);
+  if (waist.length) list.push({ name: 'Waist', note: waist.length > 1 ? `first ${waist[0]} cm` : 'first measure', now: `${waist.at(-1)} cm`, goal: 'smaller', share: null });
+  return list;
+}

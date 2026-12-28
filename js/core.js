@@ -126,6 +126,7 @@ export const DEFAULTS = {
   fastPlan: '18:6', eatStart: '12:00', eatEnd: '18:00', lightDays: [1, 4],
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
+  weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
   health: {},
 };
 
@@ -133,6 +134,7 @@ export const withDefaults = (s) => ({ ...DEFAULTS, ...s });
 export const healthFlags = (h = {}) => ({
   noFast: !!(h.under18 || h.pregnant || h.diabetes || h.eating),
   noHold: !!(h.pregnant || h.heart || h.lung || h.epilepsy || h.fainting),
+  noWeight: !!(h.under18 || h.pregnant || h.eating),
   noLymph: !!(h.clot || h.infection || h.organ || h.cancer),
 });
 
@@ -149,8 +151,10 @@ export function schedule(settings, date, dayRecord = {}) {
   const dow = weekday(date);
   const rest = s.restDays.includes(dow);
   const item = (id, time, title, kind, minutes) => ({ id, time, title, kind, minutes, shift: 0 });
-  let items = [item('water', s.wake, 'Water, 400 ml', 'water', 1)];
-  if (!flags.noLymph) items.push(item('lymph', s.wake, 'Lymph wake-up', 'session', 4));
+  const weigh = !flags.noWeight && (s.weighEvery === 'daily' || (s.weighEvery === 'weekly' && s.weighDay === dow));
+  let items = weigh ? [item('weigh', s.wake, 'Weigh-in, before water', 'weigh', 1)] : [];
+  items.push(item('water', s.wake, 'Water, 400 ml', 'water', 1));
+  if (!flags.noLymph) items.push(item('lymph', s.wake, 'Lymph wake-up', 'session', 7));
   items.push(item('morning', fromMin(toMin(s.wake) + 10), rest ? 'Morning mobility' : 'Morning strength', 'session', 20));
   items.push(item('kegel1', '10:00', 'Kegels', 'session', 2));
   if (!flags.noFast && s.fastPlan !== '5:2') {
@@ -195,6 +199,55 @@ export function dueNow(items, status, nowHM, grace = 90) {
   const missed = open.filter((i) => i !== current && now - toMin(i.time) > grace);
   const next = open.filter((i) => i !== current && !missed.includes(i) && (!current || items.indexOf(i) > items.indexOf(current))).slice(0, 2);
   return { current, next, missed, due: !!current && toMin(current.time) <= now };
+}
+
+/* ---------- weight ---------- */
+export const PACES = [[0.25, 'Slow, 0.25 kg a week'], [0.5, 'Steady, 0.5 kg a week'], [0.75, 'Fast, 0.75 kg a week']];
+
+// Average of the weigh-ins in the seven days up to `day`; one morning alone says little.
+export function weightTrend(list, day) {
+  if (!day) return null;
+  const from = addDays(day, -6);
+  const w = list.filter((x) => x.day >= from && x.day <= day);
+  return w.length ? w.reduce((a, x) => a + x.kg, 0) / w.length : null;
+}
+
+export function weightPlan({ trend, goal, pace, today }) {
+  const left = trend - goal;
+  if (left <= 0.05) return { done: true, left: 0 };
+  const real = Math.min(pace, trend * 0.01);
+  return { done: false, left, pace: real, date: addDays(today, Math.ceil(left / real * 7)) };
+}
+
+// Real change per week over the last four weeks, from averages; null until there are two weeks of data.
+export function weightRate(list) {
+  const last = list.at(-1);
+  if (!last) return null;
+  const from = addDays(list.find((x) => x.day >= addDays(last.day, -28)).day, 6);
+  const days = daysBetween(from, last.day);
+  if (days < 7) return null;
+  return (weightTrend(list, last.day) - weightTrend(list, from)) / days * 7;
+}
+
+export function weightGoalProblem({ goal, height, now }) {
+  if (!(goal >= 30 && goal <= 300)) return 'Type a goal between 30 and 300 kg.';
+  if (!(height >= 120 && height <= 230)) return 'Type your height in cm, between 120 and 230.';
+  const least = Math.ceil(18.5 * (height / 100) ** 2 * 10) / 10;
+  if (goal < least) return `That is below the healthy range for your height. The lowest goal here is ${least} kg.`;
+  if (now && goal > now) return 'This goal is above your weight now. The plan here is for losing weight.';
+  return '';
+}
+
+// Lines written by the iPhone shortcut: "80.5 kg 2026-12-30T07:55:00+08:00". Anything unclear is left out.
+export function parseWeights(text, today) {
+  const out = [];
+  for (const line of String(text).split('\n')) {
+    const m = /^\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|st)\s+(\d{4}-\d{2}-\d{2})/i.exec(line);
+    if (!m) continue;
+    const kg = Number(m[1].replace(',', '.')) * { k: 1, l: 0.45359237, s: 6.35029318 }[m[2][0].toLowerCase()];
+    if (kg >= 30 && kg <= 300 && m[3] <= today) out.push({ day: m[3], kg: Math.round(kg * 10) / 10 });
+  }
+  return out;
 }
 
 /* ---------- calendar ---------- */
@@ -257,11 +310,16 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   const meals = !flags.noFast && s.fastPlan !== '5:2';
   const cali = [1, 3, 5].filter((d) => !s.restDays.includes(d));
   const others = [0, 1, 2, 3, 4, 5, 6].filter((d) => !cali.includes(d));
-  const title = 'Water, wake-up and morning strength';
+  const scale = !flags.noWeight && s.weighEvery;
+  const title = scale === 'daily' ? 'Weigh-in, water and morning strength' : 'Water, wake-up and morning strength';
   const events = s.weekendStart === s.wake ? [ev('morning', title, s.wake, 30)] : [
     ev('morning', title, s.wake, 30, [1, 2, 3, 4, 5]),
     vevent({ uid: 'morning-weekend', title, time: s.weekendStart, minutes: 30, days: [0, 6], url: url('morning'), from }),
   ];
+  if (scale === 'weekly') {
+    const time = s.weighDay === 0 || s.weighDay === 6 ? s.weekendStart : s.wake;
+    events.push(ev('weigh', 'Weigh-in, before water', time, 5, [s.weighDay]));
+  }
   if (meals) events.push(ev('firstmeal', 'Eating opens, protein first', win.start, 20));
   if (cali.length) events.push(ev('calisthenics', 'Calisthenics', s.calisthenics, 20, cali));
   const flow = [2, 4, 6].filter((d) => !s.restDays.includes(d));

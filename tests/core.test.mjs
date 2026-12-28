@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../js/core.js';
 import { createStore, validate, empty, KEY } from '../js/store.js';
-import { createSync, FILE } from '../js/sync.js';
+import { createSync, FILE, WEIGHT_FILE } from '../js/sync.js';
 import { nudgeStep } from '../js/nudge.js';
 import { buildSession } from '../js/sessions.js';
 import * as d from '../js/data.js';
@@ -128,7 +128,7 @@ test('calendar text', () => {
   assert.ok(flat.includes('DTSTART:20261230T160000'), 'starts on a Wednesday');
   assert.ok(flat.includes('BYDAY=MO,WE,FR'));
   assert.ok(flat.includes('BYDAY=SU,TU,TH,SA'));
-  assert.ok(flat.includes('SUMMARY:Water\\, wake-up and morning strength'));
+  assert.ok(flat.includes('SUMMARY:Weigh-in\\, water and morning strength'));
   assert.ok(flat.includes('URL:https://example.invalid/daily-coach/#/do/evening'));
   assert.equal((flat.match(/BEGIN:VEVENT/g) || []).length, 7);
   assert.equal((flat.match(/BEGIN:VALARM/g) || []).length, 7);
@@ -211,7 +211,7 @@ test('sessions build from the plans; circuit progress', () => {
   s.put('2027-01-04', 'test-pushup', { value: 4 });
   const morning = buildSession(s.state, '2027-01-04', 'morning');
   assert.equal(morning.steps[0].move, 'inclinePushup');
-  assert.equal(sum(morning.steps.filter((x) => x.move === 'inclinePushup').map((x) => x.reps)), 16);
+  assert.equal(sum(morning.steps.filter((x) => /^incline/.test(x.move)).map((x) => x.reps)), 16);
   assert.equal(buildSession(s.state, '2027-01-04', 'calisthenics').circuit, 'B');
   assert.equal(buildSession(s.state, '2027-01-04', 'firstmeal'), null);
   for (const day of ['2027-01-04', '2027-01-08']) s.put(day, 'rate-calisthenics', { value: 'easy', circuit: 'B' });
@@ -278,4 +278,89 @@ test('sync reads a file above 1 MB from its own address without sending the toke
   assert.equal(await sync.connect('tok'), true, sync.error);
   assert.ok(store.state.days['2026-12-28'].a);
   assert.equal(calls.find(([u]) => u.includes('usercontent'))[1], undefined);
+});
+
+test('weight: average, plan, limits, reminder', () => {
+  const list = [['2027-01-01', 90], ['2027-01-02', 89], ['2027-01-07', 88], ['2027-01-09', 87]].map(([day, kg]) => ({ day, kg }));
+  assert.equal(c.weightTrend(list, '2027-01-07'), 89);
+  assert.equal(c.weightTrend(list, '2027-01-09'), 87.5);
+  assert.equal(c.weightTrend([], undefined), null);
+  assert.deepEqual(c.weightPlan({ trend: 90, goal: 88, pace: 0.5, today: '2027-01-01' }), { done: false, left: 2, pace: 0.5, date: '2027-01-29' });
+  assert.equal(c.weightPlan({ trend: 60, goal: 58, pace: 0.75, today: '2027-01-01' }).pace, 0.6);
+  assert.equal(c.weightPlan({ trend: 80, goal: 80, pace: 0.5, today: '2027-01-01' }).done, true);
+  assert.equal(c.weightRate(list), null);
+  const four = Array.from({ length: 28 }, (_, i) => ({ day: c.addDays('2027-01-01', i), kg: 90 - i / 7 }));
+  assert.ok(Math.abs(c.weightRate(four) + 1) < 0.01);
+  assert.match(c.weightGoalProblem({ goal: 50, height: 180 }), /lowest goal here is 60/);
+  assert.match(c.weightGoalProblem({ goal: 95, height: 180, now: 90 }), /above/);
+  assert.equal(c.weightGoalProblem({ goal: 80, height: 180, now: 90 }), '');
+  const has = (s, day) => c.schedule(s, day)[0].id === 'weigh';
+  assert.ok(has({}, '2027-01-04') && has({ weighEvery: 'weekly', weighDay: 1 }, '2027-01-04'));
+  assert.ok(!has({ weighEvery: 'weekly', weighDay: 1 }, '2027-01-05') && !has({ weighEvery: 'off' }, '2027-01-04') && !has({ health: { eating: true } }, '2027-01-04'));
+  assert.match(c.buildICS({ weighEvery: 'weekly', weighDay: 3 }, 'https://x.test/', '2027-01-04').replace(/\r\n /g, ''), /SUMMARY:Weigh-in/);
+  assert.doesNotMatch(c.buildICS({ health: { pregnant: true } }, 'https://x.test/', '2027-01-04'), /Weigh-in/);
+});
+
+test('weight from the iPhone shortcut comes in through the gist', async () => {
+  assert.deepEqual(c.parseWeights('80,5 kg 2027-01-02T07:00:00+08:00\n180 lb 2027-01-03\nrubbish\n5 kg 2027-01-03\n80 kg 2027-02-01', '2027-01-04'),
+    [{ day: '2027-01-02', kg: 80.5 }, { day: '2027-01-03', kg: 81.6 }]);
+  const mem = memory(), store = createStore(mem), today = c.dateKey(new Date()), old = c.addDays(today, -1);
+  store.put(old, 'weight', { kg: 82, src: 'me' });
+  let text = `80.5 kg ${today}T07:00:00+08:00\n70 kg ${old}T07:00:00+08:00`;
+  const sent = [];
+  const sync = createSync(store, mem, async (url, o) => {
+    if (o.method === 'PATCH') { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, json: async () => ({ id: 'g1' }) }; }
+    const files = { [FILE]: { content: JSON.stringify(empty()) }, [WEIGHT_FILE]: { content: text } };
+    return { ok: true, status: 200, json: async () => (/\/gists\?/.test(url) ? [{ id: 'g1', files }] : { id: 'g1', files }) };
+  });
+  assert.equal(await sync.connect('t'), true, sync.error);
+  assert.equal(d.entry(store.state, today, 'weight').kg, 80.5);
+  assert.equal(d.entry(store.state, old, 'weight').kg, 82);
+  assert.equal(d.statusOf(store.state, today).weigh, 'done');
+  assert.deepEqual(Object.keys(sent[0].files), [FILE]);
+  store.remove(today, 'weight');
+  await sync.run();
+  assert.equal(d.entry(store.state, today, 'weight'), null);
+  store.put(today, 'weight', { kg: 79, src: 'me' });
+  text = `81 kg ${today}T09:00:00+08:00`;
+  await sync.run();
+  assert.equal(d.entry(store.state, today, 'weight').kg, 79);
+});
+
+test('lymph claps: nine on every spot; push-ups take turns; every voice knows every word', async () => {
+  const s = createStore(memory());
+  const claps = buildSession(s.state, '2027-01-04', 'lymph').steps.filter((x) => /^clap/.test(x.move));
+  assert.ok(claps.length === 10 && claps.every((x) => x.reps === 9));
+  s.put('2027-01-04', 'test-pushup', { value: 40 });
+  const moves = buildSession(s.state, '2027-01-04', 'morning').steps.map((x) => x.move).filter(d.isPush);
+  assert.deepEqual(moves.slice(0, 2), ['widePushup', 'closePushup']);
+  const { LIB } = await import('../js/library.js');
+  const { VOICES, SAMPLE, partsOf } = await import('../js/sound.js');
+  const { readFileSync } = await import('node:fs');
+  for (const id of Object.keys(VOICES)) {
+    const map = JSON.parse(readFileSync(new URL(`../assets/voice/${id}.json`, import.meta.url)));
+    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, ...Object.values(LIB).flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
+  }
+});
+
+test('habits table and goals', async () => {
+  const { habitTable, goals } = await import('../js/habits.js');
+  const s = createStore(memory());
+  assert.equal(habitTable(s.state, '2027-01-06', '2027-01-04').rows.length, 0);
+  s.put('2027-01-04', 'set-a', { move: 'closePushup', reps: 60 }); s.put('2027-01-04', 'set-b', { move: 'widePushup', reps: 40 });
+  s.put('2027-01-05', 'set-c', { move: 'inclinePushup', reps: 30 }); s.put('2027-01-04', 'set-d', { move: 'plank', secs: 45 });
+  s.put('2027-01-04', 'item-kegel1', { status: 'done' }); s.put('2027-01-04', 'item-walk', { status: 'done' });
+  s.put('2027-01-04', 'weight', { kg: 90 }); s.put('2027-01-05', 'weight', { kg: 86 }); s.set('weightGoal', 80);
+  s.put('2027-01-05', 'water-a', { ml: 2000 });
+  const t = habitTable(s.state, '2027-01-06', '2027-01-04'), row = (id) => t.rows.find((r) => r.id === id);
+  assert.deepEqual(row('pushups').cells.slice(0, 4), [{ is: 'done' }, { is: 'part', text: '30' }, { is: 'open' }, { is: 'open' }]);
+  assert.deepEqual(row('plank').cells[0], { is: 'part', text: '45s' });
+  assert.deepEqual(row('kegel').cells[0], { is: 'part', text: '1' });
+  assert.deepEqual(row('walk').cells.slice(0, 3).map((x) => x.is), ['done', 'missed', 'open']);
+  assert.deepEqual(row('calisthenics').cells.map((x) => x.is), ['missed', 'free', 'open', 'free', 'open', 'free', 'free']);
+  assert.equal(row('walk').month, 50);
+  assert.equal(row('water').cells[1].is, 'done');
+  const g = Object.fromEntries(goals(s.state, '2027-01-06').map((x) => [x.name, x]));
+  assert.equal(g['Push-ups in a day'].share, 1);
+  assert.equal(g.Weight.now, '88.0 kg'); assert.equal(g.Weight.share, 0.2);
 });

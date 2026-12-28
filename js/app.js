@@ -11,6 +11,7 @@ import { breathe } from './screens/breathe.js';
 import { fast } from './screens/fast.js';
 import { moves } from './screens/moves.js';
 import { progress } from './screens/progress.js';
+import { weight } from './screens/weight.js';
 import { settings } from './screens/settings.js';
 import { firstrun } from './screens/firstrun.js';
 
@@ -26,7 +27,7 @@ const sync = createSync(store, storage);
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 // live screens redraw when data changes; the others run their own timers
-const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], progress: [progress, true], settings: [settings, false] };
+const ROUTES = { '': [today, true], do: [player, false], breathe: [breathe, false], fast: [fast, true], moves: [moves, false], progress: [progress, true], weight: [weight, true], settings: [settings, false] };
 let cleanup = null;
 
 const ctx = {

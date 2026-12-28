@@ -36,8 +36,13 @@ const M = {};
   const hand = { p: [0.30, 0.045, 0.62], f: [0, 0, 1], n: DOWN, e: [0.75, 0.25, -1], c: 2 };
   const P = (d, o = {}) => { const r = onToes(d, -0.76); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-8, 0, 0], ...hands(hand), ...toeFeet(r, d), ...o }; };
   M.pushup = { ...rep(3, P(74.6), P(86.6)), props: ['mat'], cam: { az: 62, el: 13, at: [0, 0.27, 0.0], h: 1.0, w: 2.25 } };
-  const I = (d) => { const r = onToes(d, -0.70); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-6, 0, 0], ...hands({ p: [0.28, 0.765, 0.36], f: [0, 0, 1], n: DOWN, e: [0.75, 0.1, -1], c: 4 }), ...toeFeet(r, d) }; };
+  const wide = hands({ ...hand, p: [0.40, 0.045, 0.60], f: [0.1, 0, 1], e: [1, 0.25, -0.75] });
+  M.widePushup = { ...M.pushup, ...rep(3, P(75.4, wide), P(86.6, wide)) };
+  const near = hands({ ...hand, p: [0.115, 0.045, 0.56], f: [-0.3, 0, 1], e: [0.25, 0.3, -1] });
+  M.closePushup = { ...M.pushup, ...rep(3, P(74.6, near), P(85.6, near)) };
+  const I = (d, x = 0.28, e = [0.75, 0.1, -1]) => { const r = onToes(d, -0.70); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-6, 0, 0], ...hands({ p: [x, 0.765, 0.36], f: [0, 0, 1], n: DOWN, e, c: 4 }), ...toeFeet(r, d) }; };
   M.inclinePushup = { ...rep(3, I(40), I(51)), props: ['desk'], cam: { az: 68, el: 10, at: [0, 0.75, 0], h: 1.75, w: 1.6 } };
+  M.inclineClosePushup = { ...M.inclinePushup, ...rep(3, I(40, 0.115, [0.25, 0.2, -1]), I(50, 0.115, [0.25, 0.2, -1])) };
   const K = (d) => { const r = rigid(d, 0.065, -0.36, 0.542, -0.02); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-8, 0, 0], ...hands(hand), ...feet({ p: [0.09, 0.10, -0.80], t: [0, -0.25, -1], s: [0, 1, -0.25], k: [0, -1, 0.35] }) }; };
   M.kneePushup = { ...rep(3, K(61), K(83)), props: ['mat'], cam: { az: 62, el: 13, at: [0, 0.27, 0.05], h: 1.05, w: 2.1 } };
   const F = (d) => { const r = onToes(d, -0.80), s = r.w(0.2, 1.455, -0.065); return { hip: r.hip, up: r.up, front: r.front, chest: [2, 0, 0], head: [-6, 0, 0], ...hands({ p: [0.17, 0.055, s[2] + 0.245], f: Z, n: [-1, 0, 0], e: [0.2, -1, -0.3], c: 62 }), ...toeFeet(r, d) }; };
@@ -121,6 +126,23 @@ const M = {};
   M.lymphBelly = { dur: 3.6, keys: [[0, C(0, -0.05)], [0.25, C(-0.055, 0)], [0.5, C(0, 0.05)], [0.75, C(0.055, 0)], [1, C(0, -0.05)]], cam: { ...upper, at: [0, 1.2, 0.05] } };
   const G = (z, y = 0) => ({ ...SEAT, ...lean(24), head: [14, 0, 0], LH: { p: [0.235, 0.60 + y, z], f: [-0.5, -0.1, 0.9], n: [-0.8, -0.6, 0], e: [0.9, 0.1, -0.7], c: 22 }, RH: { p: [-0.0, 0.625 + y, z], f: [0.55, -0.1, 0.8], n: [0.6, -0.8, 0], e: [-0.9, 0.1, -0.7], c: 22 } });
   M.lymphLeg = { dur: 3, keys: [[0, G(0.27)], [0.6, G(0.09)], [0.8, G(0.18, 0.06)], [1, G(0.27)]], props: ['chair'], cam };
+}
+{ // lymph claps: one cupped hand taps a spot, lifts off, taps again
+  const CUP = 24, upper = { az: 24, el: 6, at: [0, 1.28, 0.05], h: 1.15, w: 1.0 };
+  const tap = (off, on, more) => ({ dur: 0.9, keys: [[0, off], [0.45, on], [0.6, on], [1, off]], ...more });
+  const HA = (x) => ({ ...STAND, head: [10, 0, 0], ...hands({ p: [x, 1.18, 0.30], f: [-0.12, 0.35, 0.93], n: [-1, 0, 0], e: [0.7, -0.7, -0.4], c: CUP }) });
+  M.clapHands = tap(HA(0.13), HA(0.035), { cam: upper });
+  const CO = (z) => ({ ...STAND, head: [4, 8, 0], RH: { sp: 'chest', p: [-0.035, 1.345, z], f: [0.9, 0.35, -0.2], n: [0.15, -0.1, -1], e: [-0.6, -1, 0.1], c: CUP } });
+  M.clapCollar = tap(CO(0.27), CO(0.175), { cam: upper });
+  const AP = (x, z) => ({ ...STAND, head: [2, 8, 0], LH: { p: [0.21, 1.66, -0.10], f: [-0.8, 0.1, -0.4], n: [-0.3, 0, 1], e: [1, 0.35, 0.1], c: 14 }, RH: { sp: 'chest', p: [x, 1.27, z], f: [0.9, 0.15, -0.45], n: [0.45, 0.2, -0.9], e: [-0.6, -1, 0.2], c: CUP } });
+  M.clapArmpit = tap(AP(0.01, 0.30), AP(0.055, 0.20), { cam: { ...upper, at: [0, 1.36, 0.05], h: 1.25 } });
+  const EL = (y) => ({ ...STAND, head: [14, 14, 0], LH: { p: [0.30, 1.19, 0.38], f: [0, 0.1, 1], n: [-0.3, 1, 0], e: [0.5, -1, -0.2], c: 14 }, RH: { p: [0.13, y, 0.20], f: [1, -0.15, 0.1], n: [0, -1, 0], e: [-0.9, -0.5, 0.1], c: CUP } });
+  M.clapElbow = tap(EL(1.36), EL(1.255), { cam: upper });
+  const BE = (y, z, f) => ({ ...STAND, head: [14, 0, 0], ...hands({ sp: 'hip', p: [0.13, y, z], f, n: [0, 0, -1], e: [1, -0.3, -0.3], c: CUP }) });
+  M.clapBelly = tap(BE(1.06, 0.26, [-1, 0, 0.05]), BE(1.06, 0.165, [-1, 0, 0.05]), { cam: { ...upper, at: [0, 1.2, 0.05] } });
+  M.clapGroin = tap(BE(0.99, 0.26, [-0.35, -0.9, 0]), BE(0.99, 0.155, [-0.35, -0.9, 0]), { cam: { ...upper, at: [0, 1.1, 0.05], h: 1.3 } });
+  const KN = (y) => ({ ...SEAT, ...lean(34), head: [10, 0, 0], ...hands({ p: [0.24, y, 0.33], f: [-0.9, 0.1, 0.3], n: [0, 1, 0], e: [0.9, 0.2, -0.6], c: CUP }) });
+  M.clapKnee = tap(KN(0.31), KN(0.38), { props: ['chair'], cam: { az: 58, el: 4, at: [0, 0.70, 0.1], h: 1.6, w: 1.1 } });
 }
 { // moves added 29 Dec 2026. A third value of 1 in a key means: swing through, do not stop there.
   const HH = (y, z) => ({ ...STAND, hip: [0, y, z] });

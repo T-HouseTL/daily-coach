@@ -1,6 +1,7 @@
 import { h, button, field, check, section, hhmm, toast } from '../ui.js';
 import { buildICS, buildBreakICS, dateKey } from '../core.js';
 import { settingsOf } from '../data.js';
+import { VOICES, configure, unlock, sample } from '../sound.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const HEALTH = [
@@ -12,7 +13,7 @@ export const HEALTH = [
 
 export const healthList = (health, onchange) => h('div', null,
   HEALTH.map(([key, label]) => check(label, health[key], (on) => { health = { ...health, [key]: on }; onchange(health); })),
-  h('p', { class: 'quiet' }, 'These switch off fasting, breath holds or lymph strokes where they are not safe. Ask your doctor.'));
+  h('p', { class: 'quiet' }, 'These switch off fasting, breath holds or lymph work where they are not safe. Ask your doctor.'));
 
 export function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -53,10 +54,18 @@ export function settings(root, ctx) {
     h('p', { class: 'quiet' }, 'Sunday is already an easy day with half the push-ups.')));
 
   root.append(section('Goals and figure',
+    h('a', { href: '#/weight' }, 'Weight goal, weigh-in reminder and Health'),
     field('Water goal, ml', input('waterGoal', 'number', { min: 500, max: 4000, step: 100 })),
     field('Figure', h('select', { onchange: (e) => store.set('figure', e.target.value) },
       ['man', 'woman'].map((x) => h('option', { value: x, selected: set.figure === x }, x === 'man' ? 'Man' : 'Woman')))),
-    sw('sound', 'Beeps'), sw('voice', 'Spoken count and cues')));
+    sw('sound', 'Beeps')));
+
+  root.append(section('Voice',
+    sw('voice', 'Spoken count and cues'),
+    field('Who speaks', h('select', { onchange: (e) => { store.set('voiceWho', e.target.value); unlock(); configure(settingsOf(store.state)); sample(); } },
+      Object.entries(VOICES).map(([id, label]) => h('option', { value: id, selected: set.voiceWho === id }, label)))),
+    button('Hear it', () => { unlock(); sample(); }),
+    h('p', { class: 'quiet' }, 'The voice works offline once it has been heard. No sound on the iPhone? Check the silent switch.')));
 
   root.append(section('Desk mode',
     field('From', input('deskFrom', 'time')), field('To', input('deskTo', 'time')),
@@ -78,7 +87,7 @@ export function settings(root, ctx) {
 
   const token = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false' });
   root.append(section('Computer and phone together',
-    h('p', null, 'Optional. Your data goes into a secret gist in your own GitHub account. Anyone who has its link can read a secret gist, so it holds training and water data, no name. The token stays on this device only.'),
+    h('p', null, 'Optional. Your data goes into a secret gist in your own GitHub account. Anyone who has its link can read a secret gist, so it holds training, water and weight data, no name. The token stays on this device only.'),
     sync.on
       ? h('div', null,
         h('p', { class: sync.error ? 'warn' : 'quiet', role: 'status' }, sync.error || (sync.last ? `Last synced ${hhmm(new Date(sync.last))}` : 'Not synced yet')),

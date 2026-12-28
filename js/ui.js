@@ -29,6 +29,7 @@ const PATHS = {
   progress: 'M4 20V4 M4 20h16 M8 16v-4 M12 16V8 M16 16v-6',
   settings: 'M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5v4 M8 15v4',
   back: 'M15 5l-7 7 7 7',
+  done: 'M5 12.5l4.5 4.5L19 7.5',
 };
 
 export const icon = (name) => s('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },

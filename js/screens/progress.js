@@ -1,6 +1,7 @@
-import { h, button, field, section } from '../ui.js';
-import { dateKey, mondayOf } from '../core.js';
-import { lastDays, statusOf, waterToday, testHistory, breathMedian, breathResults, allDays, entry } from '../data.js';
+import { h, button, field, section, icon } from '../ui.js';
+import { dateKey, mondayOf, addDays, healthFlags } from '../core.js';
+import { settingsOf, testHistory, breathMedian, breathResults, allDays, entry } from '../data.js';
+import { habitTable, goals } from '../habits.js';
 
 const short = (day) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -19,25 +20,49 @@ export function testForm(ctx) {
     }), note);
 }
 
+let weekBack = 0; // which week the habits table shows, kept while the app is open
+
+const SAY = { done: 'done', part: 'partly', missed: 'not done', open: 'still open', free: 'not planned' };
+const cell = (c, day) => h('td', { class: `h-${c.is}` }, h('span', { 'aria-label': `${short(day)}, ${SAY[c.is]}${c.text ? ` ${c.text}` : ''}`, role: 'img' },
+  c.is === 'done' ? icon('done') : c.is === 'part' ? c.text : ''));
+
+function goalsTable(st, day) {
+  return h('table', { class: 'goals' },
+    h('thead', null, h('tr', null, ['Goal', 'Now', 'Target'].map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, goals(st, day).map((g) => h('tr', null,
+      h('th', { scope: 'row' }, g.href ? h('a', { href: g.href }, g.name) : g.name, h('small', null, g.note),
+        g.share === null ? null : h('progress', { max: 1, value: g.share, 'aria-label': `${g.name}, ${Math.round(g.share * 100)} percent of the way` })),
+      h('td', null, g.now), h('td', { class: 'quiet' }, g.goal)))));
+}
+
+function habitsBlock(st, day, redraw) {
+  const monday = addDays(mondayOf(day), -7 * weekBack), first = allDays(st)[0];
+  const t = habitTable(st, day, monday);
+  const name = weekBack === 0 ? 'This week' : `Week of ${new Date(`${monday}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`;
+  const go = (n) => { weekBack = Math.max(0, weekBack + n); redraw(); };
+  return [
+    h('p', null, `${name}: ${t.done} done, ${t.of} planned.`),
+    h('table', { class: 'habits' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Habit'),
+        t.days.map((d) => h('th', { scope: 'col', 'aria-label': short(d), class: d === day ? 'now-day' : false }, new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'narrow' }))),
+        h('th', { scope: 'col' }, 'Week'))),
+      h('tbody', null, t.rows.map((r) => h('tr', null,
+        h('th', { scope: 'row' }, r.name, r.month === null ? null : h('small', null, `30 days: ${r.month}%`)),
+        r.cells.map((c, i) => cell(c, t.days[i])), h('td', { class: 'sum' }, `${r.week.done}/${r.week.of}`))))),
+    h('p', { class: 'quiet' }, 'Green is done. A number is how far you got. An empty box is not done, a dashed box is still open, a blank was not planned.'),
+    h('div', { class: 'row' }, first && first < monday ? button('Week before', () => go(1)) : null, weekBack ? button('Week after', () => go(-1)) : null),
+  ];
+}
+
 export function progress(root, ctx) {
   const st = ctx.store.state;
   const day = dateKey(new Date());
-  const first = allDays(st)[0];
-  const rows = lastDays(day, 14).filter((d) => first && d >= first);
-  const NAMES = { morning: 'Morning', evening: 'Evening', calisthenics: 'Calisthenics', walk: 'Walk', flow: 'Body flow', stretch: 'Stretch', breathe: 'Breathing', lymph: 'Lymph', eatclose: 'Fasting kept' };
-  const names = (s, list) => [...new Set(Object.keys(s).filter((k) => list.includes(s[k])).map((k) => (/^kegel/.test(k) ? 'Kegels' : NAMES[k])).filter(Boolean))].join(', ');
   root.append(h('h1', null, 'Progress'));
-  root.append(section('Last 14 days', rows.length
-    ? h('ul', { class: 'rows days' }, rows.map((d) => {
-      const s = statusOf(st, d);
-      const w = waterToday(st, d);
-      const done = names(s, ['done']);
-      const skipped = names(s, ['skipped', 'dropped']);
-      return h('li', null, h('span', { class: 'day' }, short(d)),
-        h('span', { class: 'grow' }, done ? `Done: ${done}` : 'Nothing finished', skipped ? h('span', { class: 'quiet' }, `Skipped: ${skipped}`) : ''),
-        h('span', null, w ? `${(w / 1000).toFixed(2)} l` : ''));
-    }))
-    : h('p', null, 'Nothing recorded yet. Finish something on Today and it shows here.')));
+  root.append(section('Goals', goalsTable(st, day)));
+  const box = section('Habits');
+  const draw = () => box.replaceChildren(box.firstChild, ...(allDays(st).length ? habitsBlock(st, day, draw) : [h('p', null, 'Nothing recorded yet. Finish something on Today and it shows here.')]));
+  draw();
+  root.append(box);
 
   for (const [kind, title, unit] of [['pushup', 'Push-up tests', 'clean'], ['plank', 'Plank tests', 's']]) {
     const list = testHistory(st, kind).slice().reverse();

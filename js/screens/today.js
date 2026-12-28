@@ -1,6 +1,6 @@
 import { h, button, clock, hhmm, check } from '../ui.js';
-import { schedule, dueNow, fastState, eatingWindow, healthFlags, dateKey, daysBetween, toMin } from '../core.js';
-import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays } from '../data.js';
+import { schedule, dueNow, fastState, eatingWindow, healthFlags, dateKey, daysBetween, toMin, weightTrend } from '../core.js';
+import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays, weights } from '../data.js';
 import { pushupsFor } from '../sessions.js';
 import { LIB } from '../library.js';
 
@@ -27,12 +27,13 @@ export function today(root, ctx) {
   const start = (item) => {
     if (item.kind === 'session') ctx.go(`#/do/${item.id}`);
     else if (item.kind === 'breath') ctx.go('#/breathe');
+    else if (item.kind === 'weigh') ctx.go('#/weight');
     else {
       if (item.kind === 'water') drink(400);
       mark(item, 'done');
     }
   };
-  const label = (item) => (isSession(item) ? 'Start' : item.kind === 'water' ? 'I drank it' : 'Done');
+  const label = (item) => (isSession(item) ? 'Start' : item.kind === 'weigh' ? 'Type my weight' : item.kind === 'water' ? 'I drank it' : 'Done');
 
   const nowCard = due.current
     ? h('section', { class: 'now' },
@@ -74,7 +75,12 @@ export function today(root, ctx) {
     h('span', { class: 'quiet' }, `Water, goal ${(set.waterGoal / 1000).toFixed(1)} l`),
     h('span', { class: 'row' }, button('+250 ml', () => drink(250)), lastWater ? button('Undo', () => store.remove(day, lastWater.id), 'plain') : null));
   const target = pushupsFor(st, day).target;
-  const pushTile = h('div', { class: 'tile' }, h('span', { class: 'num' }, `${pushupsOn(st, day)} of ${target}`), h('span', { class: 'quiet' }, 'Push-ups today'));
+  const pushTile = h('div', { class: 'tile' }, h('span', { class: 'num' }, `${pushupsOn(st, day)} of ${target}`), h('span', { class: 'quiet' }, 'Push-ups today'), h('a', { href: '#/progress' }, 'All habits and goals'));
+
+  const scale = weights(st);
+  const kg = weightTrend(scale, scale.at(-1)?.day);
+  const weightTile = flags.noWeight || !kg ? null
+    : h('a', { class: 'tile', href: '#/weight' }, h('span', { class: 'num' }, `${kg.toFixed(1)} kg`), h('span', { class: 'quiet' }, set.weightGoal ? `Weight, goal ${set.weightGoal.toFixed(1)} kg` : 'Weight, 7-day average'));
 
   const tooMuch = waterLastHour(st, day, Date.now()) > 1000
     ? h('p', { class: 'warn', role: 'alert' }, 'More than 1 litre in the last hour. Slow down and wait before drinking more.') : null;
@@ -98,8 +104,8 @@ export function today(root, ctx) {
           h('span', { class: 'time' }, i.time),
           h('span', { class: 'grow' }, i.title, done ? h('small', null, done === 'done' ? 'Done' : done === 'skipped' ? 'Skipped' : 'Dropped') : null),
           done
-            ? button('Undo', () => store.remove(day, `item-${i.id}`), 'plain')
-            : [button(isSession(i) ? 'Start' : 'Done', () => start(i)), button('Skip', () => mark(i, 'skipped'), 'plain')]);
+            ? (i.id === 'weigh' && done === 'done' ? button('Change', () => start(i), 'plain') : button('Undo', () => store.remove(day, `item-${i.id}`), 'plain'))
+            : [button(isSession(i) ? 'Start' : i.kind === 'weigh' ? 'Weigh' : 'Done', () => start(i)), button('Skip', () => mark(i, 'skipped'), 'plain')]);
       });
       const at = items.findIndex((i) => toMin(i.time) > toMin(hhmm(now)));
       rows.splice(at < 0 ? rows.length : at, 0, h('li', { class: 'nowline' }, `Now ${hhmm(now)}`));
@@ -127,7 +133,7 @@ export function today(root, ctx) {
     h('div', { class: 'cols' },
       h('div', null, nowCard, next || '', missedLine || '', whole, more),
       h('div', null,
-        h('div', { class: 'strip' }, fast || '', waterTile, pushTile),
+        h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || ''),
         tooMuch || '',
         h('div', { class: 'desk' }, ctx.desk.panel()),
         retest || '', backup || '', syncLine || '')),

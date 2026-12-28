@@ -12,13 +12,18 @@ export const entry = (state, day, id) => {
 export const ofKind = (state, day, prefix) => entries(state, day).filter((e) => e.id.startsWith(prefix)).sort((a, b) => a.t - b.t);
 export const allDays = (state) => Object.keys(state.days || {}).sort();
 
-export const statusOf = (state, day) => Object.fromEntries(ofKind(state, day, 'item-').map((e) => [e.id.slice(5), e.status]));
+export const weights = (state) => allDays(state).map((day) => ({ day, ...entry(state, day, 'weight') })).filter((x) => x.kg);
+// A weight from any side, typed or from Health, ticks the weigh-in.
+export const statusOf = (state, day) => ({
+  ...Object.fromEntries(ofKind(state, day, 'item-').map((e) => [e.id.slice(5), e.status])),
+  ...(entry(state, day, 'weight') ? { weigh: 'done' } : {}),
+});
 export const dayRecord = (state, day) => ({ paused: !!entry(state, day, 'pause'), lateStart: entry(state, day, 'late')?.time || null });
 
 export const waterToday = (state, day) => ofKind(state, day, 'water-').reduce((s, e) => s + e.ml, 0);
 export const waterLastHour = (state, day, now) => ofKind(state, day, 'water-').filter((e) => now - e.t < 3600000).reduce((s, e) => s + e.ml, 0);
 
-export const isPush = (move) => move === 'pushup' || move === 'inclinePushup' || move === 'kneePushup';
+export const isPush = (move) => /pushup$/i.test(move);
 export const pushupsOn = (state, day) => ofKind(state, day, 'set-').filter((e) => isPush(e.move)).reduce((s, e) => s + (e.reps || 0), 0);
 
 // Test history, oldest first: [{day, value}]

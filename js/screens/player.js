@@ -1,6 +1,6 @@
 import { h, button, clock, keepAwake } from '../ui.js';
 import { dateKey, addDays } from '../core.js';
-import { settingsOf, ofKind, statusOf } from '../data.js';
+import { settingsOf, ofKind, statusOf, isPush } from '../data.js';
 import { buildSession } from '../sessions.js';
 import { LIB } from '../library.js';
 import { mountDemo } from '../demo.js';
@@ -95,8 +95,8 @@ export function player(root, ctx, [id, turn]) {
       h('div', { class: 'row' },
         button('It hurts', pain),
         button('Skip set', () => { skipped += 1; advance(x); }, 'plain'),
-        x.move === 'pushup' ? button('Go to knees', () => {
-          steps = steps.map((y, i) => (i >= at && y.move === 'pushup' ? { ...y, move: 'kneePushup' } : y));
+        x.move === 'widePushup' || x.move === 'closePushup' ? button('Go to knees', () => {
+          steps = steps.map((y, i) => (i >= at && isPush(y.move) ? { ...y, move: 'kneePushup' } : y));
           beginSet();
         }, 'plain') : null),
       h('p', { class: 'mistake' }, m.cues[0]));
@@ -145,9 +145,9 @@ export function player(root, ctx, [id, turn]) {
 
   function pain() {
     const x = steps[at];
-    const push = x.move === 'pushup' || x.move === 'inclinePushup' || x.move === 'kneePushup';
+    const push = isPush(x.move);
     if (push) store.put(day, 'pain', { until: addDays(day, 2) });
-    steps = steps.filter((y, i) => i < at || (push ? !/pushup$/i.test(y.move) : y.move !== x.move));
+    steps = steps.filter((y, i) => i < at || (push ? !isPush(y.move) : y.move !== x.move));
     message = push ? 'Push-ups stop for now and are halved for 3 days. If the pain stays, see a doctor.'
       : 'This movement is left out. If the pain stays, see a doctor.';
     hush();
