@@ -220,7 +220,16 @@ summary { min-height: var(--tap); padding-block: var(--s-3); cursor: pointer; }
 .tones { margin-top: var(--s-6); }
 .tones select, .tones input[type="range"] { width: 100%; max-width: 26rem; }
 .tones input[type="range"] { min-height: var(--tap); accent-color: var(--accent); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: var(--s-3); }
+.ideas { margin-bottom: var(--s-4); }
 .mix { border: 0; padding: 0; margin: 0 0 var(--s-4); min-width: 0; }
 .mix .seg { margin: var(--s-2) 0; }
 .mix[hidden] { display: none; }
 .tones > h2, .tones > button { margin-bottom: var(--s-3); }
+.chart-bar { fill: var(--accent); }
+.chart-point { fill: var(--accent); stroke: var(--ground); stroke-width: 2; }
+.chart .dim { opacity: 0.45; }
+.trends { display: grid; gap: var(--s-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); margin-top: var(--s-6); }
+.trend { min-width: 0; }
+.trend summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.shares { max-width: 44rem; margin: var(--s-3) 0; }

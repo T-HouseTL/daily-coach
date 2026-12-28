@@ -2,10 +2,13 @@
 import { schedule, addDays, weekday, healthFlags, weightTrend } from './core.js';
 import { settingsOf, statusOf, dayRecord, waterToday, pushupsOn, ofKind, allDays, weights, entry, breathResults } from './data.js';
 import { longHistory } from './longfast.js';
+import { activeQuits, quitDay } from './quit.js';
+import { hm } from './body.js';
 
 export const plankOn = (state, day) => ofKind(state, day, 'set-').filter((e) => e.move === 'plank').reduce((s, e) => s + (e.secs || 0), 0);
 const TICKS = [['weigh', 'Weigh-in'], ['lymph', 'Lymph wake-up'], ['morning', 'Morning set'], ['evening', 'Evening set'], ['calisthenics', 'Calisthenics'],
   ['flow', 'Body flow'], ['dance', 'Dance'], ['ground', 'Grounding'], ['walk', 'Brisk walk'], ['kegel', 'Kegels'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch']];
+const extra = (state) => activeQuits(state).map((q) => [`quit-${q.id}`, `Free of: ${q.name}`]);
 const litres = (ml) => (ml / 1000).toFixed(1);
 
 // One cell: done, part (with a number), missed, open (today or later) or free (not planned, or before the start).
@@ -17,8 +20,9 @@ function amount(got, goal, text, today, day) {
 
 export function habitDay(state, day, today) {
   const set = settingsOf(state), first = allDays(state)[0], out = {};
-  const ids = [...['pushups', 'plank', 'water'], ...TICKS.map((x) => x[0])];
-  if (!first || day < first) return Object.fromEntries(ids.map((id) => [id, { is: 'free' }]));
+  const quits = activeQuits(state), free = Object.fromEntries(quits.map((q) => [`quit-${q.id}`, { is: quitDay(state, q, day, today) }]));
+  const ids = [...['pushups', 'plank', 'water', 'steps', 'sleep'], ...TICKS.map((x) => x[0])];
+  if (!first || day < first) return { ...Object.fromEntries(ids.map((id) => [id, { is: 'free' }])), ...free };
   const rec = dayRecord(state, day), plan = schedule(set, day, rec).map((i) => i.id), status = statusOf(state, day);
   const push = pushupsOn(state, day), plank = plankOn(state, day), water = waterToday(state, day);
   // Half of the day's push-ups and plank belong to each strength set.
@@ -26,6 +30,11 @@ export function habitDay(state, day, today) {
   out.pushups = strength || push ? amount(push, 50 * (sets || 2), String(push), today, day) : { is: 'free' };
   out.plank = strength || plank ? amount(plank, 60 * (sets || 2), `${plank}s`, today, day) : { is: 'free' };
   out.water = amount(water, set.waterGoal, litres(water), today, day);
+  // Without a number from the phone a day is unknown, not missed.
+  const steps = entry(state, day, 'steps')?.n, sleep = entry(state, day, 'sleep')?.mins;
+  out.steps = steps ? amount(steps, set.stepGoal, `${(steps / 1000).toFixed(1)}k`, today, day) : { is: 'free' };
+  out.sleep = sleep ? amount(sleep, set.sleepGoal * 60, `${(sleep / 60).toFixed(1)}h`, today, day) : { is: 'free' };
+  Object.assign(out, free);
   for (const [id] of TICKS) {
     const want = plan.filter((x) => (id === 'kegel' ? /^kegel/.test(x) : x === id));
     const did = Object.keys(status).filter((x) => (id === 'kegel' ? /^kegel/.test(x) : x === id) && status[x] === 'done').length;
@@ -34,8 +43,13 @@ export function habitDay(state, day, today) {
   return out;
 }
 
+export function habitRows(state) {
+  const set = settingsOf(state), flags = healthFlags(set.health);
+  return [['pushups', '100 push-ups'], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(set.waterGoal)} l`], ['steps', `Steps, ${set.stepGoal.toLocaleString('en-GB')}`], ['sleep', `Sleep, ${set.sleepGoal} h`], ...TICKS, ...extra(state)]
+    .filter(([id]) => !(id === 'weigh' && flags.noWeight) && !(id === 'lymph' && flags.noLymph) && !(id === 'eatclose' && flags.noFast));
+}
+
 export function habitTable(state, today, monday) {
-  const flags = healthFlags(settingsOf(state).health);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const month = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).map((d) => habitDay(state, d, today));
   const week = days.map((d) => habitDay(state, d, today));
@@ -43,8 +57,7 @@ export function habitTable(state, today, monday) {
     const real = list.map((x) => x[id].is);
     return { done: real.filter((x) => x === 'done').length, of: real.filter((x) => x !== 'free').length, closed: real.filter((x) => x === 'done' || x === 'missed' || x === 'part').length };
   };
-  const rows = [['pushups', '100 push-ups'], ['plank', 'Plank, 2 min'], ['water', `Water, ${litres(settingsOf(state).waterGoal)} l`], ...TICKS]
-    .filter(([id]) => !(id === 'weigh' && flags.noWeight) && !(id === 'lymph' && flags.noLymph) && !(id === 'eatclose' && flags.noFast))
+  const rows = habitRows(state)
     .map(([id, name]) => {
       const m = count(month, id);
       return { id, name, cells: week.map((x) => x[id]), week: count(week, id), month: m.closed ? Math.round(100 * m.done / m.closed) : null };
@@ -71,6 +84,10 @@ export function goals(state, today) {
   const wet = last.filter((d) => d < today).map((d) => waterToday(state, d)).filter(Boolean);
   const ml = wet.length ? wet.reduce((a, b) => a + b, 0) / wet.length : waterToday(state, today);
   list.push({ name: 'Water a day', note: wet.length ? 'average of the week' : 'today', now: `${litres(ml)} l`, goal: `${litres(set.waterGoal)} l`, share: share(ml, set.waterGoal) });
+  const lately = (id, key) => last.map((d) => entry(state, d, id)?.[key]).filter(Boolean), avg = (x) => x.reduce((a, b) => a + b, 0) / x.length;
+  const walked = lately('steps', 'n'), slept = lately('sleep', 'mins');
+  if (walked.length) list.push({ name: 'Steps a day', note: 'average of the week', now: Math.round(avg(walked)).toLocaleString('en-GB'), goal: set.stepGoal.toLocaleString('en-GB'), share: share(avg(walked), set.stepGoal), href: '#/body' });
+  if (slept.length) list.push({ name: 'Sleep a night', note: 'average of the week', now: hm(avg(slept)), goal: `${set.sleepGoal} h`, share: share(avg(slept), set.sleepGoal * 60), href: '#/body' });
   const scale = weights(state), kg = weightTrend(scale, scale.at(-1)?.day);
   if (!flags.noWeight) {
     const start = scale[0]?.kg, goal = set.weightGoal;

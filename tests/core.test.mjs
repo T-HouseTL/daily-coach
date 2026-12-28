@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../js/core.js';
 import { createStore, validate, empty, KEY } from '../js/store.js';
-import { createSync, FILE, WEIGHT_FILE } from '../js/sync.js';
+import { createSync, FILE, WEIGHT_FILE, HEALTH_FILE } from '../js/sync.js';
 import { nudgeStep } from '../js/nudge.js';
 import { buildSession } from '../js/sessions.js';
 import * as d from '../js/data.js';
@@ -458,4 +458,73 @@ test('tones and mixes: labels, three tones at most in an own mix, no loud high t
   assert.equal(toneSpec('off'), undefined);
   assert.ok(loudness(963) < loudness(528) && loudness(174) === 1);
   assert.equal(c.withDefaults({}).breathTone, 'off');
+});
+
+test('progress by period: right days, honest averages, compared with the time before', async () => {
+  const { PERIODS, bucketsOf, review } = await import('../js/periods.js');
+  for (const kind of Object.keys(PERIODS)) for (const back of [0, 1]) {
+    const b = bucketsOf(kind, '2026-12-29', back);
+    assert.equal(b.length, PERIODS[kind].n);
+    for (let i = 1; i < b.length; i++) assert.equal(b[i].from, c.addDays(b[i - 1].to, 1), `${kind} has no gap`);
+    if (back) assert.equal(c.addDays(b.at(-1).to, 1), bucketsOf(kind, '2026-12-29')[0].from, `${kind} touches the one before`);
+    else assert.ok(b[0].from <= '2026-12-29' && b.at(-1).to >= '2026-12-29');
+  }
+  assert.deepEqual([bucketsOf('year', '2027-02-10')[0].from, bucketsOf('year', '2027-02-10').at(-1).to], ['2026-03-01', '2027-02-28']);
+  const e = (id, x) => ({ id, t: 1, ...x }), days = {};
+  for (let i = 0; i < 40; i++) {
+    const d = c.addDays('2026-12-29', -i);
+    days[d] = { 'set-1': e('set-1', { move: 'pushup', reps: i < 30 ? 60 : 20 }), 'water-1': e('water-1', { ml: 1000 }) };
+  }
+  days['2026-12-28'].weight = e('weight', { kg: 80 });
+  const r = review({ settings: {}, days }, 'month', '2026-12-29');
+  const get = (id) => r.measures.find((x) => x.id === id);
+  assert.equal(get('pushups').total, 60);
+  assert.equal(get('pushups').before, 20, 'only the ten days that exist count');
+  assert.equal(get('water').total, 1);
+  assert.equal(get('weight').points.filter((p) => p.value !== null).length, 1);
+  assert.equal(get('waist'), undefined, 'nothing measured, no chart');
+  assert.equal(r.habits.find((x) => x.id === 'pushups').done, 0);
+});
+
+test('health lines: overlaps count once, awake and in bed do not, phone and watch do not add up', async () => {
+  const { parseHealth, minutesBetween } = await import('../js/body.js');
+  const at = (d, x) => { const t = new Date(`${d}T${x}:00`), o = -t.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, '0'); return `${d}T${x}:00${o < 0 ? '-' : '+'}${p(o / 60)}:${p(o % 60)}`; };
+  const a = '2026-12-28', b = '2026-12-29';
+  const text = [`sleep In Bed ${at(a, '22:30')} ${at(b, '07:30')}`, `sleep Core ${at(a, '23:00')} ${at(b, '01:00')}`, `sleep Asleep ${at(b, '00:30')} ${at(b, '03:00')}`,
+    `sleep Awake ${at(b, '03:00')} ${at(b, '03:30')}`, `sleep REM ${at(b, '03:30')} ${at(b, '06:30')}`,
+    `steps 1,000 ${at(b, '09:00')} ${at(b, '09:10')} Watch`, `steps 900 ${at(b, '09:00')} ${at(b, '09:10')} iPhone`, `steps 600 ${at(b, '10:05')} ${at(b, '10:25')} iPhone`,
+    `steps 5 ${at('2027-05-01', '10:05')} ${at('2027-05-01', '10:25')} iPhone`, 'steps many today', '80 kg 2026-12-29'].join('\n');
+  assert.deepEqual(parseHealth(text, b), { sleep: [{ day: b, mins: 420 }], steps: [{ day: b, n: 1600 }] });
+  assert.equal(minutesBetween('23:15', '07:00'), 465);
+});
+
+test('quit: time free, a slip keeps the clean days, urges and money', async () => {
+  const { quitState, quitDay } = await import('../js/quit.js');
+  const { habitTable } = await import('../js/habits.js');
+  const D = 86400000, now = +new Date('2026-12-29T12:00'), q = { id: 'q1', name: 'Smoking', since: now - 10 * D, cost: 5 };
+  const slip = now - 3 * D, days = { '2026-12-26': { [`slip-${slip}`]: { id: `slip-${slip}`, t: slip, q: 'q1' }, 'slip-9': { id: 'slip-9', t: slip, q: 'other' } }, '2026-12-27': { 'urge-1': { id: 'urge-1', t: slip + D, q: 'q1' } } };
+  const state = { settings: { quits: { t: 1, v: [q] } }, days }, s = quitState(state, q, now);
+  assert.equal(s.free, 3 * D); assert.equal(s.best, 7 * D);
+  assert.deepEqual([s.clean, s.total, s.slips, s.urges, s.saved], [10, 11, 1, 1, 45]);
+  assert.deepEqual(['2026-12-18', '2026-12-19', '2026-12-26', '2026-12-29'].map((d) => quitDay(state, q, d, '2026-12-29')), ['free', 'done', 'missed', 'open']);
+  const row = habitTable(state, '2026-12-29', '2026-12-28').rows.find((x) => x.id === 'quit-q1');
+  assert.equal(row.name, 'Free of: Smoking');
+});
+
+test('one health file brings weight, sleep and steps; typed numbers stay, steps only grow', async () => {
+  const mem = memory(), store = createStore(mem), today = c.dateKey(new Date()), old = c.addDays(today, -1);
+  const z = (d, x) => new Date(`${d}T${x}:00`).toISOString();
+  store.put(old, 'steps', { n: 5000 });
+  let n = 3000;
+  const sync = createSync(store, mem, async (url, o) => {
+    if (o.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ id: 'g1' }) };
+    const content = [`80.5 kg ${today}T00:01:00+08:00`, `sleep Core ${z(old, '23:00')} ${z(today, '00:00')}`, `steps ${n} ${z(today, '00:00')} ${z(today, '00:05')} Watch`, `steps 9000 ${z(old, '10:00')} ${z(old, '10:05')} Watch`].join('\n');
+    const files = { [FILE]: { content: JSON.stringify(empty()) }, [WEIGHT_FILE]: { content: `70 kg ${today}` }, [HEALTH_FILE]: { content } };
+    return { ok: true, status: 200, json: async () => (/\/gists\?/.test(url) ? [{ id: 'g1', files }] : { id: 'g1', files }) };
+  });
+  assert.equal(await sync.connect('t'), true, sync.error);
+  const at = (day, id) => d.entry(store.state, day, id);
+  assert.deepEqual([at(today, 'weight').kg, at(today, 'sleep').mins, at(today, 'steps').n, at(old, 'steps').n], [80.5, 60, 3000, 5000]);
+  n = 2000; await sync.run(); assert.equal(at(today, 'steps').n, 3000);
+  n = 4000; await sync.run(); assert.equal(at(today, 'steps').n, 4000);
 });

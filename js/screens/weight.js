@@ -2,7 +2,7 @@
 import { h, s, button, field, section, toast } from '../ui.js';
 import { dateKey, addDays, daysBetween, healthFlags, weightTrend, weightPlan, weightRate, weightGoalProblem, PACES } from '../core.js';
 import { settingsOf, weights, entry } from '../data.js';
-import { WEIGHT_FILE } from '../sync.js';
+import { healthLink } from './healthlink.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const show = (kg) => kg.toFixed(1);
@@ -40,7 +40,7 @@ function chart(list, goal, today) {
 }
 
 export function weight(root, ctx) {
-  const { store, sync } = ctx;
+  const { store } = ctx;
   const st = store.state, set = settingsOf(st), today = dateKey(new Date());
   root.append(h('h1', null, 'Weight'));
   if (healthFlags(set.health).noWeight) {
@@ -104,26 +104,7 @@ export function weight(root, ctx) {
     set.weighEvery === 'weekly' ? field('Day', h('select', { onchange: (e) => store.set('weighDay', Number(e.target.value)) }, DAYS.map((d, i) => h('option', { value: i, selected: set.weighDay === i }, d)))) : null,
     h('p', { class: 'quiet' }, 'It is the first item on Today. For an alert on the phone, add the calendar file again: ', h('a', { href: '#/settings' }, 'Settings'), '.')));
 
-  const copy = (text, what) => button(`Copy ${what}`, async () => {
-    try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast('Copying is blocked here. Hold the text and copy it.'); }
-  });
-  const address = sync.gist ? `https://api.github.com/gists/${sync.gist}` : '';
-  root.append(section('iPhone Health, automatic',
-    h('p', null, 'Only installed apps may read Health, so Apple\'s own Shortcuts app does it: each morning it reads your newest weight and sends it here.'),
-    address
-      ? h('div', null,
-        h('p', { class: 'code' }, address), h('div', { class: 'row wrap' }, copy(address, 'address'), copy(WEIGHT_FILE, 'file name')),
-        h('ol', { class: 'steps' },
-          h('li', null, 'On the iPhone, open Shortcuts and make a new shortcut.'),
-          h('li', null, 'Add Find Health Samples. Type is Weight, sort by Start Date, Latest First, limit 1.'),
-          h('li', null, 'Add Format Date with the sample\'s Start Date. Choose ISO 8601.'),
-          h('li', null, 'Add Text: the sample\'s Value, a space, its Unit, a space, the formatted date.'),
-          h('li', null, 'Add Get Contents of URL and paste the address. Method PATCH. Add the header Authorization with the text Bearer, a space and your GitHub token.'),
-          h('li', null, `Request Body is JSON. Add a dictionary named files. In it, a dictionary named ${WEIGHT_FILE}. In that, a text named content, holding the Text from step 4.`),
-          h('li', null, 'Press play once and allow Health. Then open this screen: the weight should be here.'),
-          h('li', null, 'Under Automation, add Time of Day, 15 minutes after your weigh-in. Choose Run Immediately and this shortcut.')),
-        h('p', { class: 'quiet' }, 'The iPhone must be unlocked at that time, because Health is closed while it is locked. Your token is inside the shortcut: never share it.'))
-      : h('p', null, 'First turn on Computer and phone together in ', h('a', { href: '#/settings' }, 'Settings'), '. The weight travels through the same file.')));
+  root.append(healthLink(ctx));
   root.append(section('Android Health',
     h('p', null, 'Health Connect opens only to installed Android apps, and this is a web app. On Android, type the weight here.')));
 

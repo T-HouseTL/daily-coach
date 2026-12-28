@@ -1,6 +1,8 @@
 import { h, button, clock, hhmm, check } from '../ui.js';
 import { schedule, dueNow, fastState, eatingWindow, healthFlags, dateKey, daysBetween, toMin, weightTrend } from '../core.js';
-import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays, weights } from '../data.js';
+import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays, weights, entry } from '../data.js';
+import { activeQuits, quitState, since } from '../quit.js';
+import { hm } from '../body.js';
 import { pushupsFor } from '../sessions.js';
 import { longState } from '../longfast.js';
 import { LIB } from '../library.js';
@@ -88,6 +90,13 @@ export function today(root, ctx) {
   const weightTile = flags.noWeight || !kg ? null
     : h('a', { class: 'tile', href: '#/weight' }, h('span', { class: 'num' }, `${kg.toFixed(1)} kg`), h('span', { class: 'quiet' }, set.weightGoal ? `Weight, goal ${set.weightGoal.toFixed(1)} kg` : 'Weight, 7-day average'));
 
+  const steps = entry(st, day, 'steps'), sleep = entry(st, day, 'sleep');
+  const bodyTile = h('a', { class: 'tile', href: '#/body' }, h('span', { class: 'num' }, steps ? steps.n.toLocaleString('en-GB') : sleep ? hm(sleep.mins) : 'Sleep, steps'),
+    h('span', { class: 'quiet' }, steps ? `Steps${sleep ? `, slept ${hm(sleep.mins)}` : ''}` : sleep ? 'Slept last night' : 'From your phone or watch'));
+  const quits = activeQuits(st), q = quits[0];
+  const quitTile = h('a', { class: 'tile', href: '#/quit' }, h('span', { class: 'num' }, q ? since(quitState(st, q, Date.now()).free) : 'Quit a habit'),
+    h('span', { class: 'quiet' }, q ? `Free of: ${q.name}${quits.length > 1 ? `, and ${quits.length - 1} more` : ''}` : 'Smoking, sugar, anything'));
+
   const easy = long?.phase === 'running' ? h('p', { class: 'note' }, 'Long fast: half the push-ups, no calisthenics, keep the rest easy. If you feel faint, lie down and end the fast.') : null;
   const tooMuch = waterLastHour(st, day, Date.now()) > 1000
     ? h('p', { class: 'warn', role: 'alert' }, 'More than 1 litre in the last hour. Slow down and wait before drinking more.') : null;
@@ -141,7 +150,7 @@ export function today(root, ctx) {
       h('div', null, nowCard, next || '', missedLine || '', whole,
         h('p', { class: 'planlink' }, h('a', { href: '#/plan' }, now.getDay() === 0 ? 'Plan the next week' : 'Choose what you do and when')), more),
       h('div', null,
-        h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || ''),
+        h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || '', bodyTile, quitTile),
         easy || '', tooMuch || '',
         h('div', { class: 'desk' }, ctx.desk.panel()),
         retest || '', backup || '', syncLine || '')),

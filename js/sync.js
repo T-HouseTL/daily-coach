@@ -1,10 +1,12 @@
 // Optional sync through the owner's own secret gist. The token stays in this browser only.
 import { merge, sameData, parseWeights, dateKey } from './core.js';
+import { parseHealth } from './body.js';
 import { validate, empty } from './store.js';
 
 const API = 'https://api.github.com';
 export const FILE = 'daily-coach-data.json';
 export const WEIGHT_FILE = 'daily-coach-weight.txt'; // written by the iPhone shortcut, only read here
+export const HEALTH_FILE = 'daily-coach-health.txt'; // the newer shortcut: weight, sleep and steps
 const TOKEN = 'daily-coach-token';
 const GIST = 'daily-coach-gist';
 const LAST = 'daily-coach-last-sync';
@@ -60,12 +62,19 @@ export function createSync(store, storage, fetcher = (...a) => fetch(...a)) {
   }
 
   // A typed or removed weight wins over the one from Health.
-  function takeWeights(text) {
+  function takeHealth(text) {
     const days = {};
     for (const { day, kg } of parseWeights(text, dateKey(new Date()))) {
       const old = store.state.days[day]?.weight;
       if (old && (old.deleted || old.src !== 'health' || old.kg === kg)) continue;
-      days[day] = { weight: { id: 'weight', kg, src: 'health', t: Math.max(Date.now(), (old?.t || 0) + 1) } };
+      days[day] = { ...days[day], weight: { id: 'weight', kg, src: 'health', t: Math.max(Date.now(), (old?.t || 0) + 1) } };
+    }
+    // Steps grow during the day and the first day of the text may be cut, so only a higher number replaces the old one.
+    const { sleep, steps } = parseHealth(text, dateKey(new Date()));
+    for (const [id, key, list] of [['sleep', 'mins', sleep], ['steps', 'n', steps]]) for (const x of list) {
+      const old = store.state.days[x.day]?.[id];
+      if (old && (old.deleted || old.src !== 'health' || old[key] >= x[key])) continue;
+      (days[x.day] ||= {})[id] = { id, [key]: x[key], src: 'health', t: Math.max(Date.now(), (old?.t || 0) + 1) };
     }
     if (Object.keys(days).length && !store.apply({ ...empty(), days }, { local: false })) throw new SyncError(store.lastError);
   }
@@ -83,7 +92,8 @@ export function createSync(store, storage, fetcher = (...a) => fetch(...a)) {
       const text = f.truncated ? await whole(f.raw_url) : f.content;
       try { remote = validate(JSON.parse(text)); } catch (e) { throw new SyncError(`The sync file cannot be read. ${e.message}`); }
       if (!store.apply(remote, { local: false })) throw new SyncError(store.lastError);
-      takeWeights(gist.files[WEIGHT_FILE]?.content || '');
+      const f2 = gist.files[HEALTH_FILE] || gist.files[WEIGHT_FILE]; // one source only, so two shortcuts never fight
+      if (f2) takeHealth(f2.truncated ? await whole(f2.raw_url) : f2.content || '');
     }
     const merged = merge(store.state, remote);
     if (!gist || !sameData(merged, remote)) {

@@ -129,7 +129,7 @@ export const DEFAULTS = {
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
   weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
-  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, breathTone: 'off', toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
+  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, breathTone: 'off', toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,
   health: {},
 };
 
