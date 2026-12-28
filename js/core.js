@@ -127,6 +127,7 @@ export const DEFAULTS = {
   restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
   weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
+  longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], moveDays: 'mix',
   health: {},
 };
 
@@ -134,9 +135,14 @@ export const withDefaults = (s) => ({ ...DEFAULTS, ...s });
 export const healthFlags = (h = {}) => ({
   noFast: !!(h.under18 || h.pregnant || h.diabetes || h.eating),
   noHold: !!(h.pregnant || h.heart || h.lung || h.epilepsy || h.fainting),
+  noLong: !!(h.under18 || h.pregnant || h.diabetes || h.eating || h.heart || h.epilepsy || h.fainting || h.organ || h.cancer),
   noWeight: !!(h.under18 || h.pregnant || h.eating),
   noLymph: !!(h.clot || h.infection || h.organ || h.cancer),
 });
+
+// Tuesday, Thursday and Saturday. 'mix' dances on Tuesday and Saturday and keeps Body flow on Thursday.
+export const moveDay = (s, dow) => (s.moveDays === 'mix' ? (dow === 4 ? 'flow' : 'dance') : s.moveDays);
+const MOVE = { dance: ['dance', 'Dance', 'session', 11], flow: ['flow', 'Body flow', 'session', 8] };
 
 export function eatingWindow(s) {
   if (s.fastPlan === 'own' || s.fastPlan === '5:2') return { start: s.eatStart, end: s.eatEnd };
@@ -165,7 +171,7 @@ export function schedule(settings, date, dayRecord = {}) {
   items.push(item('walk', s.walk, 'Brisk walk', 'session', 25));
   items.push(item('kegel2', '15:00', 'Kegels', 'session', 2));
   if (circuitFor(date) && !rest) items.push(item('calisthenics', s.calisthenics, `Calisthenics ${circuitFor(date)}`, 'session', 20));
-  else if ([2, 4, 6].includes(dow) && !rest) items.push(item('flow', s.calisthenics, 'Body flow', 'session', 8));
+  else if ([2, 4, 6].includes(dow) && !rest) { const [id, name, kind, mins] = MOVE[moveDay(s, dow)]; items.push(item(id, s.calisthenics, name, kind, mins)); }
   items.push(item('evening', s.evening, rest ? 'Evening mobility' : 'Evening strength', 'session', 20));
   items.push(item('breathe', s.breathe, 'Breathing', 'breath', 10));
   items.push(item('kegel3', fromMin(toMin(s.breathe) + 10), 'Kegels', 'session', 2));
@@ -186,6 +192,15 @@ export function schedule(settings, date, dayRecord = {}) {
       i.shift = moved - t;
       i.time = fromMin(moved);
     }
+  }
+  // Inside a long fast there are no meals and no calisthenics.
+  const f = s.longFast;
+  if (f) {
+    items = items.filter((i) => {
+      if (i.kind !== 'meal' && i.id !== 'calisthenics') return true;
+      const t = +new Date(`${date}T${i.time}`);
+      return t < f.start || t >= f.start + f.hours * 3600000;
+    });
   }
   return items.sort((a, b) => toMin(a.time) - toMin(b.time));
 }
@@ -323,11 +338,23 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date())) {
   if (meals) events.push(ev('firstmeal', 'Eating opens, protein first', win.start, 20));
   if (cali.length) events.push(ev('calisthenics', 'Calisthenics', s.calisthenics, 20, cali));
   const flow = [2, 4, 6].filter((d) => !s.restDays.includes(d));
-  if (flow.length) events.push(ev('flow', 'Body flow', s.calisthenics, 8, flow));
+  for (const [id, title, , mins] of Object.values(MOVE)) {
+    const on = flow.filter((d) => moveDay(s, d) === id);
+    if (on.length) events.push(ev(id, title, s.calisthenics, mins, on));
+  }
   events.push(ev('walk', 'Brisk walk', s.walk, 25, cali.length ? others : null));
   if (meals) events.push(ev('lastmeal', 'Last meal', fromMin(toMin(win.end) - 45), 30));
   events.push(ev('evening', 'Evening strength', s.evening, 20));
   return calendar('Daily Coach', events);
+}
+
+// One long fast: its start and its end, each with an alert.
+export function buildFastICS(f, baseUrl) {
+  const one = (uid, title, t) => {
+    const d = new Date(t), day = dateKey(d), hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return vevent({ uid: `${uid}-${f.start}`, title, time: hm, minutes: 10, days: null, url: `${baseUrl}#/fast`, from: day }).filter((x) => !x.startsWith('RRULE'));
+  };
+  return calendar('Daily Coach', [one('longfast-start', `${f.hours} hour fast starts`, f.start), one('longfast-end', `${f.hours} hour fast ends, start with a small meal`, f.start + f.hours * 3600000)]);
 }
 
 export function breakTimes(settings) {

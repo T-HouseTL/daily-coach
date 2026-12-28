@@ -70,6 +70,12 @@ small { display: block; }
 
 .block { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .block > div:not(.row):not(.seg) { width: 100%; }
+.block h3 { font-size: var(--t-17); }
+.long > * + * { margin-top: var(--s-4); }
+.tube { position: relative; max-width: 32rem; aspect-ratio: 16 / 9; margin-bottom: var(--s-3); }
+.tube iframe { width: 100%; height: 100%; border: 0; border-radius: var(--radius); }
+.song { text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.music-body > * + * { margin-top: var(--s-3); }
 .block ul, .block ol { align-self: stretch; }
 .field { display: flex; flex-direction: column; gap: var(--s-1); align-items: flex-start; margin-bottom: var(--s-3); }
 .check { display: flex; align-items: center; gap: var(--s-3); min-height: var(--tap); cursor: pointer; }

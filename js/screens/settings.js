@@ -45,13 +45,16 @@ export function settings(root, ctx) {
 
   root.append(section('Times',
     field('Day starts', input('wake', 'time')), field('Weekend start', input('weekendStart', 'time')),
-    field('Walk', input('walk', 'time')), field('Calisthenics or body flow', input('calisthenics', 'time')),
+    field('Walk', input('walk', 'time')), field('Calisthenics, dance or body flow', input('calisthenics', 'time')),
     field('Evening strength', input('evening', 'time')), field('Breathing', input('breathe', 'time')),
     h('a', { href: '#/fast' }, 'Meal times are set on the Fast screen')));
 
   root.append(section('Days without strength work',
     DAYS.map((name, d) => check(name, set.restDays.includes(d), (on) => store.set('restDays', on ? [...set.restDays, d] : set.restDays.filter((x) => x !== d)))),
     h('p', { class: 'quiet' }, 'Sunday is already an easy day with half the push-ups.')));
+
+  root.append(section('Tuesday, Thursday and Saturday', field('Session', h('select', { onchange: (e) => store.set('moveDays', e.target.value) },
+    [['mix', 'Dance, Body flow on Thursday'], ['dance', 'Dance on all three'], ['flow', 'Body flow on all three']].map(([v, l]) => h('option', { value: v, selected: set.moveDays === v }, l))), 'The dance steps follow the figure you choose below, man or woman. Both sessions are always on the Moves screen. After a change, add the calendar file again.')));
 
   root.append(section('Goals and figure',
     h('a', { href: '#/weight' }, 'Weight goal, weigh-in reminder and Health'),

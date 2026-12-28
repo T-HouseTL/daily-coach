@@ -4,6 +4,7 @@ import { settingsOf, ofKind, statusOf, isPush } from '../data.js';
 import { buildSession } from '../sessions.js';
 import { LIB } from '../library.js';
 import { mountDemo } from '../demo.js';
+import { musicPanel } from '../music.js';
 import { beep, signal, say, hush } from '../sound.js';
 
 const LEAD = 3000;
@@ -54,7 +55,8 @@ export function player(root, ctx, [id, turn]) {
       demo?.setSex(sex);
     },
   }, x === 'man' ? 'Man' : 'Woman')));
-  root.append(h('div', { class: 'player' }, h('h1', null, session.title), figure, panel));
+  const music = musicPanel(store, id === 'dance' ? 'music' : 'musicOther');
+  root.append(h('div', { class: 'player' }, h('h1', null, session.title), figure, panel), music.el);
 
   const tempoOf = (x) => x.tempo || LIB[x.move].tempo;
   let shown = '';
@@ -73,7 +75,7 @@ export function player(root, ctx, [id, turn]) {
     const x = steps[0], m = LIB[x.move];
     const names = [...new Set(steps.map((y) => LIB[y.move].name))];
     panel.replaceChildren(sexRow, h('h2', null, m.name),
-      button('Start', () => { release = keepAwake(); timer = setInterval(tick, 200); beginSet(); }, 'primary big'),
+      button('Start', () => { release = keepAwake(); music.start(); timer = setInterval(tick, 200); beginSet(); }, 'primary big'),
       ...cues(m), h('p', { class: 'quiet' }, `${steps.length} ${steps.length === 1 ? 'set' : 'sets'}: ${names.join(', ')}`));
   }
 
@@ -190,6 +192,7 @@ export function player(root, ctx, [id, turn]) {
 
   function end() {
     phase = 'end';
+    music.stop();
     clearInterval(timer);
     hush();
     release?.();
@@ -227,5 +230,5 @@ export function player(root, ctx, [id, turn]) {
 
   show();
   preview();
-  return () => { clearInterval(timer); hush(); release?.(); demo?.destroy(); };
+  return () => { music.destroy(); clearInterval(timer); hush(); release?.(); demo?.destroy(); };
 }

@@ -130,8 +130,8 @@ test('calendar text', () => {
   assert.ok(flat.includes('BYDAY=SU,TU,TH,SA'));
   assert.ok(flat.includes('SUMMARY:Weigh-in\\, water and morning strength'));
   assert.ok(flat.includes('URL:https://example.invalid/daily-coach/#/do/evening'));
-  assert.equal((flat.match(/BEGIN:VEVENT/g) || []).length, 7);
-  assert.equal((flat.match(/BEGIN:VALARM/g) || []).length, 7);
+  assert.equal((flat.match(/BEGIN:VEVENT/g) || []).length, 8);
+  assert.equal((flat.match(/BEGIN:VALARM/g) || []).length, 8);
   assert.equal(ics, c.buildICS({}, 'https://example.invalid/daily-coach/', '2026-12-29'), 'stable');
   assert.ok(c.foldLine('é'.repeat(100)).split('\r\n').every((l) => enc.encode(l).length <= 75));
   const breaks = c.buildBreakICS({ deskFrom: '09:00', deskTo: '10:00', deskEvery: 30 }, 'x/', '2027-01-02');
@@ -224,10 +224,11 @@ test('body flow, evening stretch and break moves', async () => {
   const { MOVES } = await import('../js/moves.js');
   const { BREAK_MOVES } = await import('../js/sessions.js');
   const ids = (day, set = {}) => c.schedule(set, day).map((i) => i.id);
-  assert.ok(ids('2026-12-29').includes('flow') && !ids('2026-12-29').includes('calisthenics'));
+  assert.ok(ids('2026-12-31').includes('flow') && ids('2026-12-29').includes('dance') && !ids('2026-12-29').includes('flow') && !ids('2026-12-29').includes('calisthenics'));
   assert.ok(ids('2026-12-28').includes('calisthenics') && !ids('2026-12-28').includes('flow'));
   assert.ok(!ids('2027-01-03').includes('flow'), 'Sunday stays light');
-  assert.ok(!ids('2026-12-29', { restDays: [2] }).includes('flow'));
+  assert.ok(!ids('2026-12-29', { restDays: [2] }).includes('dance'));
+  assert.ok(ids('2026-12-29', { moveDays: 'flow' }).includes('flow') && ids('2026-12-31', { moveDays: 'dance' }).includes('dance'));
   const s = createStore(memory());
   const moves = ['flow', 'stretch'].flatMap((id) => buildSession(s.state, '2026-12-29', id).steps.map((x) => x.move));
   for (const id of [...moves, ...BREAK_MOVES]) assert.ok(LIB[id] && MOVES[id], id);
@@ -363,4 +364,61 @@ test('habits table and goals', async () => {
   const g = Object.fromEntries(goals(s.state, '2027-01-06').map((x) => [x.name, x]));
   assert.equal(g['Push-ups in a day'].share, 1);
   assert.equal(g.Weight.now, '88.0 kg'); assert.equal(g.Weight.share, 0.2);
+});
+
+test('dance: man and woman have their own steps, about ten minutes, and figure 8 is in both', () => {
+  const s = createStore(memory()), lists = {};
+  for (const who of ['man', 'woman']) {
+    s.set('figure', who);
+    const x = buildSession(s.state, '2026-12-29', 'dance').steps;
+    lists[who] = x.map((y) => y.move);
+    const mins = sum(x.map((y) => y.secs + y.rest)) / 60;
+    assert.ok(mins >= 9 && mins <= 12, `${who} ${mins}`);
+    assert.ok(lists[who].includes('figure8'));
+  }
+  assert.notDeepEqual(lists.man, lists.woman);
+});
+
+test('long fast: phases, meals out of the day, easy push-ups, food count, closing the days', async () => {
+  const L = await import('../js/longfast.js');
+  const { pushupsFor } = await import('../js/sessions.js');
+  const s = createStore(memory());
+  const start = +new Date('2027-01-05T14:00'), f = { start, hours: 24, kcal: 500 };
+  assert.equal(L.longState(f, start - 1).phase, 'planned');
+  assert.equal(L.longState(f, start + 12 * L.HOUR).progress, 0.5);
+  assert.equal(L.longState(f, start + 24 * L.HOUR).phase, 'reached');
+  const normal = sum(pushupsFor(s.state, '2027-01-06').morning.sets);
+  s.set('longFast', f);
+  const ids = (day) => c.schedule(d.settingsOf(s.state), day).map((i) => i.id);
+  assert.ok(ids('2027-01-05').includes('firstmeal') && !ids('2027-01-05').includes('lastmeal'));
+  assert.ok(!ids('2027-01-06').includes('firstmeal') && ids('2027-01-06').includes('lastmeal'));
+  assert.ok(sum(pushupsFor(s.state, '2027-01-06').morning.sets) < normal);
+  s.put('2027-01-05', 'kcal-a', { kcal: 100, at: start + 2 * L.HOUR }); s.put('2027-01-06', 'kcal-b', { kcal: 250, at: start + 20 * L.HOUR });
+  assert.equal(L.kcalNow(s.state, f, start + 21 * L.HOUR).sum, 350);
+  assert.equal(L.kcalNow(s.state, { ...f, hours: 48 }, start + 25 * L.HOUR).sum, 0, 'a new 24 hours starts at zero');
+  assert.deepEqual(L.coveredMeals(d.settingsOf(s.state), start, start + 24 * L.HOUR).map((x) => x.join(' ')),
+    ['2027-01-05 lastmeal dropped', '2027-01-05 eatclose done', '2027-01-06 firstmeal dropped']);
+  const ics = c.buildFastICS(f, 'https://example.invalid/');
+  assert.ok(ics.includes('DTSTART:20270105T140000') && ics.includes('DTSTART:20270106T140000') && !ics.includes('RRULE'));
+});
+
+test('long fast is off for risk answers and low weight; 48 hours asks for 24 first', async () => {
+  const L = await import('../js/longfast.js');
+  const s = createStore(memory()), start = +new Date('2027-01-05T14:00');
+  assert.equal(L.longBlocked(s.state), '');
+  assert.ok(L.longAdvice(s.state, { start, hours: 48 }).some((x) => x.includes('24 hour fast first')));
+  assert.deepEqual(L.longAdvice(s.state, { start, hours: 24 }), []);
+  assert.ok(L.longAdvice(s.state, { start: +new Date('2027-01-05T18:00'), hours: 24 }).some((x) => x.includes('outside your eating time')));
+  for (const k of ['heart', 'fainting', 'diabetes', 'pregnant', 'organ']) { s.set('health', { [k]: true }); assert.ok(L.longBlocked(s.state), k); }
+  s.set('health', {}); s.set('height', 180); s.put('2027-01-04', 'weight', { kg: 60 });
+  assert.ok(L.longBlocked(s.state).includes('low'));
+});
+
+test('YouTube links: videos and playlists in, everything else out', async () => {
+  const { youtubeId, youtubeSrc } = await import('../js/music.js');
+  assert.deepEqual(youtubeId('https://youtu.be/abcdefghijk?si=x'), { v: 'abcdefghijk', list: '' });
+  assert.deepEqual(youtubeId('https://music.youtube.com/watch?v=abcdefghijk&list=PL1234567890ab'), { v: 'abcdefghijk', list: 'PL1234567890ab' });
+  assert.deepEqual(youtubeId('www.youtube.com/playlist?list=PL1234567890ab'), { v: '', list: 'PL1234567890ab' });
+  for (const x of ['', 'hello', 'https://evil.example/watch?v=abcdefghijk', 'javascript:alert(1)', 'https://youtube.com/watch?v=<b>']) assert.equal(youtubeId(x), null, x);
+  assert.ok(youtubeSrc({ v: '', list: 'PL1234567890ab' }).startsWith('https://www.youtube-nocookie.com/embed/videoseries?'));
 });

@@ -183,4 +183,36 @@ const M = {};
   const F0 = G(0.37, -0.54, 100, [4, 0, 0], [6, 0, 0], [0.8, 0.2, -0.6]), F1 = G(0.30, -0.01, 97, [0, 0, 0], [-10, 0, 0], [0.7, 0.4, -1]), F2 = G(0.19, 0.04, 52, [-34, 0, 0], [-12, 0, 0], [0.3, 0, -1]);
   M.kneeFlow = { dur: 5.5, keys: [[0, F0], [0.3, F1], [0.55, F2], [0.7, F2], [1, F0]], props: ['mat'], cam: { az: 62, el: 12, at: [0, 0.38, -0.08], h: 1.15, w: 1.9 } };
 }
+{ // dance, 29 Dec 2026. The pelvis draws the shape, the ribs turn against it so that the shoulders stay quiet.
+  const footR = (x, up = 0, out = 0.2) => ({ p: [x, 0.086 + up * 0.075, -0.088 + up * 0.045], t: [Math.sign(x || 1) * out, -0.5 * up, 1 - 0.13 * up], s: [0, -1 + 0.13 * up, -0.5 * up], k: [Math.sign(x || 1) * out, 0, 1], b: 30 * up });
+  const body = (x, z, yaw, roll, y = 0.915, pitch = 0) => {
+    const a = rad(yaw), b = rad(roll), c = rad(pitch);
+    return { hip: [x, y, -0.043 + z], up: [-Math.sin(b), Math.cos(b), Math.sin(c)], front: [Math.sin(a), -Math.sin(c), Math.cos(a)], chest: [-pitch, -yaw, -roll], head: [0, 0, 0] };
+  };
+  const wide = { LF: footR(0.15), RF: footR(-0.15) };
+  const low = hands({ p: [0.46, 1.13, 0.12], f: [0.85, -0.35, 0.35], n: [0, -1, 0.1], e: [0.4, -0.7, -0.6], c: 10 });
+  const mid = hands({ p: [0.60, 1.36, 0.10], f: [1, 0.05, 0.2], n: [0, -1, 0.1], e: [0.1, -1, -0.4], c: 8 });
+  const waist = hands({ p: [0.25, 1.13, 0.27], f: [-0.2, 0.25, 1], n: [-1, 0, 0], e: [0.8, -0.6, -0.6], c: 35 });
+  const round = (dur, n, f) => ({ dur, keys: Array.from({ length: n + 1 }, (_, i) => [i / n, f(2 * Math.PI * i / n), 1]) });
+  const cam = { az: 14, el: 7, at: [0, 0.92, 0], h: 2.1, w: 1.45 };
+  const S = Math.sin, C = Math.cos;
+  M.hipSway = { ...round(2, 8, (t) => ({ ...STAND, ...wide, ...body(0.095 * S(t), 0, 0, -9 * S(t), 0.905), ...low })), cam };
+  M.hipTuck = { ...round(2, 8, (t) => ({ ...STAND, ...wide, ...body(0, 0.02 - 0.02 * C(t), 0, 0, 0.885, -8 + 8 * C(t)), ...waist })), cam: { ...cam, az: 62 } };
+  M.hipRoll = { ...round(4, 12, (t) => ({ ...STAND, ...wide, ...body(0.075 * S(t), 0.06 * C(t), 0, -4 * S(t)), ...low })), cam: { ...cam, az: 28 } };
+  M.figure8 = { ...round(4, 16, (t) => ({ ...STAND, ...wide, ...body(0.095 * S(t), 0.04 * S(2 * t), -27 * C(t), -6 * S(t), 0.90), ...low })), cam: { ...cam, az: 24, el: 14 } };
+  M.figure8Arms = { ...round(4, 16, (t) => ({ ...STAND, ...wide, ...body(0.095 * S(t), 0.04 * S(2 * t), -27 * C(t), -6 * S(t), 0.90),
+    LH: { ...mid.LH, p: [0.60, 1.36 - 0.16 * S(t), 0.10 + 0.12 * C(t)] }, RH: { ...mid.RH, p: [-0.60, 1.36 + 0.16 * S(t), 0.10 - 0.12 * C(t)] } })), cam: { ...cam, w: 1.7 } };
+  M.figure8Up = { ...round(4, 16, (t) => ({ ...STAND, LF: footR(0.15, Math.max(0, C(t)) * 0.9), RF: footR(-0.15, Math.max(0, -C(t)) * 0.9), ...body(0.065 * S(t), 0, 0, 11 * C(t), 0.93), ...mid })), cam: { ...cam, w: 1.7 } };
+  M.hipWalk = { ...round(2, 8, (t) => ({ ...STAND, LF: footR(0.12, Math.max(0, -S(t))), RF: footR(-0.12, Math.max(0, S(t))), ...body(0.08 * S(t), 0, 14 * C(t), 9 * S(t)),
+    LH: { ...waist.LH, p: [0.25, 1.13, 0.24 - 0.09 * S(t)] }, RH: { ...waist.RH, p: [-0.25, 1.13, 0.24 + 0.09 * S(t)] } })), cam };
+  const beat = (z) => hands({ p: [0.27, 1.16, 0.26 + z], f: [-0.1, 0.35, 1], n: [-1, 0, 0], e: [0.6, -0.6, -0.8], c: 50 });
+  M.bounce = { ...round(1, 8, (t) => ({ ...STAND, LF: footR(0.19), RF: footR(-0.19), ...body(0, 0, 0, 0, 0.885 + 0.035 * C(t), 4), ...beat(-0.07 * C(t)) })), cam: { ...cam, az: 32 } };
+  M.shoulders = { ...round(2, 8, (t) => ({ ...STAND, LF: footR(0.19), RF: footR(-0.19), ...body(0.02 * S(t), 0, 0, 0, 0.90 + 0.012 * C(2 * t)), chest: [3, 26 * S(t), 0], head: [0, -18 * S(t), 0],
+    LH: { ...beat(0).LH, p: [0.30 - 0.08 * S(t), 1.12, 0.20 - 0.14 * S(t)] }, RH: { ...beat(0).RH, p: [-0.30 - 0.08 * S(t), 1.12, 0.20 + 0.14 * S(t)] } })), cam };
+  const tall = hands({ p: [0.24, 1.66, 0.22], f: [0, 1, 0.1], n: [-1, 0, 0], e: [0.8, -0.3, 0.4], c: 40 }), down = hands({ p: [0.23, 1.06, 0.34], f: [0, 0, 1], n: [-1, 0, 0], e: [0.7, -0.3, -0.8], c: 45 });
+  M.kneeDance = { dur: 1, alt: true, keys: [[0, { ...STAND, ...body(0, 0, 0, 0, 0.92), ...tall }], [0.5, { ...STAND, hip: [0.03, 0.944, -0.04], chest: [8, 0, 0], ...down, RF: { p: [-0.11, 0.56, 0.16], t: [0, -0.45, 1], s: [0, -1, -0.45], k: [0, 0.5, 1] } }], [1, { ...STAND, ...body(0, 0, 0, 0, 0.92), ...tall }]], cam: { ...cam, az: 42, at: [0, 0.96, 0], h: 2.2 } };
+  const T = (x, l, lu, r0, ru, z) => ({ ...STAND, ...body(x, 0, 0, 0, 0.92), LF: footR(l, lu, 0.1), RF: footR(r0, ru, 0.1),
+    LH: { ...waist.LH, p: [x + 0.26, 1.13, 0.20 + z] }, RH: { ...waist.RH, p: [x - 0.26, 1.13, 0.20 - z] } });
+  M.stepTouch = { dur: 2, keys: [[0, T(-0.17, -0.06, 0.8, -0.28, 0, 0.1)], [0.25, T(0, 0.28, 0, -0.28, 0, 0), 1], [0.42, T(0.17, 0.28, 0, 0.06, 0.8, -0.1)], [0.5, T(0.17, 0.28, 0, 0.06, 0.8, -0.1)], [0.75, T(0, 0.28, 0, -0.28, 0, 0), 1], [0.92, T(-0.17, -0.06, 0.8, -0.28, 0, 0.1)], [1, T(-0.17, -0.06, 0.8, -0.28, 0, 0.1)]], cam: { ...cam, w: 1.6 } };
+}
 export const MOVES = M;

@@ -52,6 +52,8 @@ export function unlock() {
   } catch { ctx = null; }
 }
 
+export const context = () => ctx;
+
 export function beep(freq = 660, secs = 0.15) {
   if (!on.sound || !ctx) return;
   try {

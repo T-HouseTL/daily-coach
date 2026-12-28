@@ -2,6 +2,7 @@ import { h, button, clock, hhmm, check } from '../ui.js';
 import { schedule, dueNow, fastState, eatingWindow, healthFlags, dateKey, daysBetween, toMin, weightTrend } from '../core.js';
 import { settingsOf, statusOf, dayRecord, waterToday, waterLastHour, pushupsOn, latestTest, allDays, weights } from '../data.js';
 import { pushupsFor } from '../sessions.js';
+import { longState } from '../longfast.js';
 import { LIB } from '../library.js';
 
 let dayOpen = false;
@@ -59,7 +60,12 @@ export function today(root, ctx) {
   // strip: fasting, water, push-ups
   const flags = healthFlags(set.health);
   let fast = null;
-  if (!flags.noFast) {
+  const long = longState(set.longFast, now);
+  if (long) {
+    const left = Math.ceil((long.phase === 'planned' ? set.longFast.start - now : long.left) / 60000);
+    fast = h('a', { class: 'tile', href: '#/fast' }, h('span', { class: 'num' }, long.phase === 'reached' ? 'Reached' : `${Math.floor(left / 60)} h ${left % 60} min`),
+      h('span', { class: 'quiet' }, long.phase === 'planned' ? `until your ${set.longFast.hours} hour fast` : long.phase === 'reached' ? `${set.longFast.hours} hour fast. End it here` : `left of your ${set.longFast.hours} hour fast`));
+  } else if (!flags.noFast) {
     const plan = set.fastPlan === '5:2' ? { type: '5:2', lightDays: set.lightDays } : eatingWindow(set);
     const f = fastState(plan, now);
     const left = (f.until - now) / 60000;
@@ -82,6 +88,7 @@ export function today(root, ctx) {
   const weightTile = flags.noWeight || !kg ? null
     : h('a', { class: 'tile', href: '#/weight' }, h('span', { class: 'num' }, `${kg.toFixed(1)} kg`), h('span', { class: 'quiet' }, set.weightGoal ? `Weight, goal ${set.weightGoal.toFixed(1)} kg` : 'Weight, 7-day average'));
 
+  const easy = long?.phase === 'running' ? h('p', { class: 'note' }, 'Long fast: half the push-ups, no calisthenics, keep the rest easy. If you feel faint, lie down and end the fast.') : null;
   const tooMuch = waterLastHour(st, day, Date.now()) > 1000
     ? h('p', { class: 'warn', role: 'alert' }, 'More than 1 litre in the last hour. Slow down and wait before drinking more.') : null;
 
@@ -134,7 +141,7 @@ export function today(root, ctx) {
       h('div', null, nowCard, next || '', missedLine || '', whole, more),
       h('div', null,
         h('div', { class: 'strip' }, fast || '', waterTile, pushTile, weightTile || ''),
-        tooMuch || '',
+        easy || '', tooMuch || '',
         h('div', { class: 'desk' }, ctx.desk.panel()),
         retest || '', backup || '', syncLine || '')),
   );

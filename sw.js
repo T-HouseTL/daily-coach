@@ -1,11 +1,11 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v11';
+const VERSION = 'v12';
 const SHELL = `daily-coach-shell-${VERSION}`;
 const RUNTIME = `daily-coach-runtime-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/tokens.css', './css/app.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  './js/app.js', './js/core.js', './js/data.js', './js/habits.js', './js/demo.js', './js/desk.js', './js/figure.js', './js/library.js',
+  './js/app.js', './js/core.js', './js/data.js', './js/habits.js', './js/longfast.js', './js/music.js', './js/screens/longfast.js', './js/demo.js', './js/desk.js', './js/figure.js', './js/library.js',
   './js/moves.js', './js/nudge.js', './js/sessions.js', './js/sound.js', './js/store.js', './js/sync.js', './js/ui.js', './js/worker.js',
   './js/screens/breathe.js', './js/screens/fast.js', './js/screens/firstrun.js', './js/screens/moves.js',
   './js/screens/player.js', './js/screens/progress.js', './js/screens/settings.js', './js/screens/today.js', './js/screens/weight.js',

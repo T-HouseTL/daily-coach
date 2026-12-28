@@ -62,7 +62,7 @@ function refresh() {
   const [name] = route();
   if (!settingsOf(store.state).setupDone) return;
   const live = (ROUTES[name] || ROUTES[''])[1];
-  if (live && !main.contains(document.activeElement?.closest('input[type="number"], input[type="time"], select'))) render(true);
+  if (live && !main.contains(document.activeElement?.closest('input[type="number"], input[type="time"], input[type="datetime-local"], select'))) render(true);
 }
 
 nav.append(...[['', 'today', 'Today'], ['breathe', 'breathe', 'Breathe'], ['fast', 'fast', 'Fast'], ['moves', 'moves', 'Moves'], ['progress', 'progress', 'Progress']]

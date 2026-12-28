@@ -1,6 +1,7 @@
 import { h, s, button, hhmm, section, check } from '../ui.js';
 import { PLANS, fastState, eatingWindow, healthFlags, toMin } from '../core.js';
 import { settingsOf } from '../data.js';
+import { longRunning, longSetup } from './longfast.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -19,6 +20,10 @@ export function fast(root, ctx) {
   const { store } = ctx;
   const set = settingsOf(store.state);
   root.append(h('h1', null, 'Fast'));
+  if (set.longFast) {
+    root.append(longRunning(ctx, ring), section('Who must not fast', h('p', null, WHO)));
+    return;
+  }
   if (healthFlags(set.health).noFast) {
     root.append(h('p', { class: 'note' }, 'Fasting is off for you because of your health answers. Ask your doctor before changing this.'), h('p', null, WHO));
     return;
@@ -60,5 +65,6 @@ export function fast(root, ctx) {
   }
   root.append(section('Plan', plans, h('p', null, PLANS[set.fastPlan]?.note || ''),
     five ? '' : h('p', { class: 'quiet' }, `Eating from ${win.start} to ${win.end}`), ...extra),
+    longSetup(ctx),
     section('Who must not fast', h('p', null, WHO)));
 }

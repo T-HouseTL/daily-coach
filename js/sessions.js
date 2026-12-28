@@ -6,6 +6,12 @@ import { settingsOf, latestTest, plankCleanDays, circuitLevel, entry, allDays, t
 const step = (move, extra) => ({ move, mode: extra.reps ? 'reps' : 'time', side: '', rest: 20, ...extra });
 const sided = (move, extra) => ['Left side', 'Right side'].map((side) => step(move, { ...extra, side }));
 
+// Any part of the day inside a long fast counts.
+export function inLongFast(state, day) {
+  const f = settingsOf(state).longFast;
+  return !!f && +new Date(`${day}T23:59`) >= f.start && +new Date(`${day}T00:00`) < f.start + f.hours * 3600000;
+}
+
 export function pushupsFor(state, day) {
   const pain = allDays(state).filter((d) => d <= day && entry(state, d, 'pain')).at(-1);
   return pushupPlan({
@@ -13,7 +19,7 @@ export function pushupsFor(state, day) {
     base: testHistory(state, 'pushup')[0]?.day || day,
     date: day,
     painUntil: pain ? entry(state, pain, 'pain').until : null,
-    easyDay: weekday(day) === 0,
+    easyDay: weekday(day) === 0 || inLongFast(state, day),
   });
 }
 
@@ -66,6 +72,19 @@ function kegels(state, day) {
 }
 
 // Easy and joint friendly, on the days without calisthenics.
+// Dance: easy steps between the figure 8 moves, all on a beat of 120 a minute.
+const danceMan = () => [
+  step('stepTouch', { secs: 60, rest: 5 }), step('bounce', { secs: 45, rest: 5 }), step('shoulders', { secs: 45, rest: 5 }), step('hipRoll', { secs: 40, rest: 5 }),
+  step('kneeDance', { secs: 60, rest: 10 }), step('hipWalk', { secs: 60, rest: 5 }), step('figure8', { secs: 48, rest: 5 }),
+  step('stepTouch', { secs: 45, rest: 5 }), step('kneeDance', { secs: 60, rest: 10 }), step('hipWalk', { secs: 60, rest: 5 }), step('shoulders', { secs: 45, rest: 5 }),
+  step('bounce', { secs: 45, rest: 0 }),
+];
+const dance = () => [
+  step('stepTouch', { secs: 60, rest: 5 }), step('hipSway', { secs: 45, rest: 5 }), step('hipTuck', { secs: 40, rest: 5 }), step('hipRoll', { secs: 48, rest: 5 }),
+  step('figure8', { secs: 60, rest: 5 }), step('hipWalk', { secs: 60, rest: 5 }), step('figure8Up', { secs: 48, rest: 10 }),
+  step('stepTouch', { secs: 45, rest: 5 }), step('figure8Arms', { secs: 60, rest: 5 }), step('hipWalk', { secs: 45, rest: 5 }), step('figure8', { secs: 60, rest: 5 }),
+  step('hipSway', { secs: 40, rest: 0 }),
+];
 const flow = () => [
   step('hops', { secs: 45, rest: 10 }), step('twist', { secs: 45, rest: 10 }), step('swingSquat', { reps: 12, rest: 20 }),
   step('march', { secs: 60, rest: 10 }), step('plie', { reps: 12, rest: 20 }), step('chairTap', { secs: 45, rest: 15 }),
@@ -92,6 +111,7 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'lymph') return healthFlags(s.health).noLymph ? null : { id, title: 'Lymph wake-up', steps: lymph() };
   if (id === 'walk') return { id, title: 'Brisk walk', steps: [step('march', { secs: 25 * 60, label: 'Walk outside if you can' })] };
   if (/^kegel[123]$/.test(id)) return { id, title: 'Kegels', steps: kegels(state, day) };
+  if (id === 'dance') return { id, title: 'Dance', steps: s.figure === 'man' ? danceMan() : dance() };
   if (id === 'flow') return { id, title: 'Body flow', steps: flow() };
   if (id === 'stretch') return { id, title: 'Evening stretch', steps: stretch() };
   if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(BREAK_MOVES[turn % BREAK_MOVES.length])] };

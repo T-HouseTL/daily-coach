@@ -1,10 +1,11 @@
 // The habits table: which habits a day held, and how far each was taken. Pure: state in, plain values out.
 import { schedule, addDays, weekday, healthFlags, weightTrend } from './core.js';
 import { settingsOf, statusOf, dayRecord, waterToday, pushupsOn, ofKind, allDays, weights, entry, breathResults } from './data.js';
+import { longHistory } from './longfast.js';
 
 export const plankOn = (state, day) => ofKind(state, day, 'set-').filter((e) => e.move === 'plank').reduce((s, e) => s + (e.secs || 0), 0);
 const TICKS = [['weigh', 'Weigh-in'], ['lymph', 'Lymph wake-up'], ['morning', 'Morning set'], ['evening', 'Evening set'], ['calisthenics', 'Calisthenics'],
-  ['flow', 'Body flow'], ['walk', 'Brisk walk'], ['kegel', 'Kegels, 3 a day'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch']];
+  ['flow', 'Body flow'], ['dance', 'Dance'], ['walk', 'Brisk walk'], ['kegel', 'Kegels, 3 a day'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch']];
 const litres = (ml) => (ml / 1000).toFixed(1);
 
 // One cell: done, part (with a number), missed, open (today or later) or free (not planned, or before the start).
@@ -75,6 +76,8 @@ export function goals(state, today) {
     list.push({ name: 'Weight', note: kg && start - kg >= 0.05 ? `${(start - kg).toFixed(1)} kg lost` : '7-day average', now: kg ? `${kg.toFixed(1)} kg` : 'none yet', goal: goal ? `${goal.toFixed(1)} kg` : 'not set',
       share: kg && goal ? (kg <= goal ? 1 : share(start - kg, start - goal)) : 0, href: '#/weight' });
   }
+  const long = longHistory(state);
+  if (long.length) list.push({ name: 'Long fasts', note: `last one ${Math.round(long.at(-1).got)} h`, now: `${long.length} done`, goal: '', share: null, href: '#/fast' });
   const waist = allDays(state).map((d) => entry(state, d, 'waist')?.cm).filter(Boolean);
   if (waist.length) list.push({ name: 'Waist', note: waist.length > 1 ? `first ${waist[0]} cm` : 'first measure', now: `${waist.at(-1)} cm`, goal: 'smaller', share: null });
   return list;
