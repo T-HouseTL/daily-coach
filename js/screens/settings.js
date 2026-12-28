@@ -73,7 +73,7 @@ export function settings(root, ctx) {
       h('li', null, 'Choose New Calendar in iCloud, then the iPhone gets it too.'),
       h('li', null, 'To change times, delete that calendar first.'),
       h('li', null, 'Then add the new file again.')),
-    h('p', { class: 'quiet' }, 'The calendar uses your weekday times. A late or weekend start does not move it.')));
+    h('p', { class: 'quiet' }, 'The weekend start moves only the morning reminder. A late start does not move the calendar.')));
 
   const token = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false' });
   root.append(section('Computer and phone together',

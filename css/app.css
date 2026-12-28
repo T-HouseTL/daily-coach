@@ -61,6 +61,7 @@ nav a[aria-current="page"] { color: var(--accent); }
 .quiet, small { color: var(--text-quiet); font-size: var(--t-15); }
 small { display: block; }
 .warn { border: 1px solid var(--warning); border-radius: var(--radius); padding: var(--s-3); }
+.warn:empty { display: none; }
 .note { background: var(--panel); border-radius: var(--radius); padding: var(--s-3); }
 .note h2 { margin-bottom: var(--s-2); }
 .row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
