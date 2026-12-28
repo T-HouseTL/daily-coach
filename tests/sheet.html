@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Pose sheet</title>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<style>body{margin:0;background:#54545B;color:#EFEFF0;font:12px system-ui}#o{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}figure{margin:0}canvas{width:100%;display:block}#c{position:fixed;left:0;top:0;width:480px;height:330px;opacity:0;pointer-events:none}</style>
+<canvas id="c"></canvas><div id="o"></div>
+<script type="module">
+import { Trainer } from '../js/figure.js'; import { MOVES } from '../js/moves.js';
+const q = new URLSearchParams(location.search), sex = q.get('s') || 'man';
+const ids = q.get('m') ? q.get('m').split(',') : Object.keys(MOVES).slice(+(q.get('a') || 0), +(q.get('b') || 99));
+const us = (q.get('u') || '0,0.52').split(',').map(Number);
+const c = document.getElementById('c'), t = new Trainer(c); t.playing = false; await new Promise(r => setTimeout(r, 200));
+for (const id of ids) { await t.show(id, sex); if (q.get('az')) { MOVES[id].cam = { ...MOVES[id].cam, az: +q.get('az') }; } if (q.get('el')) MOVES[id].cam.el = +q.get('el'); if (q.get('face')) MOVES[id].cam = { az: 15, el: 4, at: [0, 1.62, 0], h: .42, w: .4 }; t.view(); for (const u of us) { t.time = u * t.move.dur; t.draw(); const f = document.createElement('figure'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); f.append(id + ' ' + u, k); o.append(f); } }
+document.title = 'ready';
+</script>

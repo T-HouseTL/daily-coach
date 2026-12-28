@@ -1,0 +1,266 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as c from '../js/core.js';
+import { createStore, validate, empty, KEY } from '../js/store.js';
+import { createSync, FILE } from '../js/sync.js';
+import { nudgeStep } from '../js/nudge.js';
+import { buildSession } from '../js/sessions.js';
+import * as d from '../js/data.js';
+
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const memory = (init = {}) => {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
+};
+
+test('push-up plan across test values', () => {
+  const day = '2027-01-04';
+  for (const [t, set, variation, target] of [[0, 1, 'inclinePushup', 16], [1, 1, 'inclinePushup', 16], [5, 2, 'inclinePushup', 32],
+    [6, 3, 'pushup', 48], [40, 20, 'pushup', 100], [200, 100, 'pushup', 100]]) {
+    const p = c.pushupPlan({ test: t, base: day, date: day });
+    assert.equal(p.setSize, set, `set for ${t}`);
+    assert.equal(p.variation, variation);
+    assert.equal(p.target, target, `target for ${t}`);
+    assert.equal(sum(p.morning.sets) + sum(p.evening.sets), p.target);
+    assert.ok(p.morning.sets.length <= 10);
+    assert.equal(p.rest, set < 8 ? 45 : 60);
+  }
+});
+
+test('push-up growth, set cap and halving', () => {
+  const late = c.pushupPlan({ test: 10, base: '2027-01-04', date: '2027-03-01' });
+  assert.equal(late.target, 100);
+  assert.equal(late.setSize, 5);
+  assert.ok(late.morning.sets.length <= 10);
+  const tiny = c.pushupPlan({ test: 0, base: '2027-01-04', date: '2028-01-04' });
+  assert.equal(tiny.target, 20, 'cut to 10 sets of 1 each session');
+  assert.equal(c.pushupPlan({ test: 40, base: '2027-01-04', date: '2027-01-04', easyDay: true }).target, 50);
+  assert.equal(c.pushupPlan({ test: 40, base: '2027-01-04', date: '2027-01-06', painUntil: '2027-01-06' }).target, 50);
+  assert.equal(c.pushupPlan({ test: 40, base: '2027-01-04', date: '2027-01-07', painUntil: '2027-01-06' }).target, 100);
+});
+
+test('plank plan', () => {
+  assert.deepEqual(c.plankPlan({ best: 0 }).sets, [10, 10, 10, 10, 10]);
+  assert.deepEqual(c.plankPlan({ best: 60 }).sets, [40, 40, 40]);
+  assert.deepEqual(c.plankPlan({ best: 100 }).sets, [70, 50]);
+  assert.deepEqual(c.plankPlan({ best: 120 }).sets, [120]);
+  assert.deepEqual(c.plankPlan({ best: 200 }).sets, [120]);
+  assert.equal(c.plankPlan({ best: 40, cleanDays: 2 }).set, 30);
+  assert.equal(c.plankPlan({ best: 40, cleanDays: 6 }).set, 40);
+  assert.equal(c.plankPlan({ best: 0 }).rest, 20);
+  assert.equal(c.plankPlan({ best: 100 }).rest, 60);
+});
+
+test('breath plan', () => {
+  assert.equal(c.breathPlan({}).target, 15);
+  assert.equal(c.breathPlan({ results: [40, 40, 40], startOfWeekTarget: 20 }).target, 25);
+  assert.equal(c.breathPlan({ results: [12, 12, 12], startOfWeekTarget: 30 }).target, 12);
+  assert.equal(c.breathPlan({ results: [1], startOfWeekTarget: 30 }).target, 10);
+  assert.equal(c.breathPlan({ results: [200], startOfWeekTarget: 89 }).target, 90);
+  const hi = c.breathPlan({ results: [45], startOfWeekTarget: 44, acceptedLevel: 0 });
+  assert.ok(hi.needsSeat && hi.needsNewSafetyOk);
+  assert.equal(c.breathPlan({ results: [45], startOfWeekTarget: 44, acceptedLevel: 50 }).needsNewSafetyOk, false);
+});
+
+test('circuit alternates over weeks, leap day and year change', () => {
+  assert.deepEqual(['2026-12-28', '2026-12-30', '2027-01-01', '2027-01-04'].map(c.circuitFor), ['A', 'B', 'A', 'B']);
+  assert.equal(c.circuitFor('2026-12-29'), null);
+  assert.equal(c.circuitFor('2026-12-25'), 'B');
+  assert.equal(c.addDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(c.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(c.mondayOf('2027-01-03'), '2026-12-28');
+});
+
+test('fasting clock, also over midnight and the year end', () => {
+  const day = { start: '12:00', end: '18:00' };
+  const eat = c.fastState(day, new Date(2027, 0, 1, 15, 0));
+  assert.equal(eat.phase, 'eating');
+  assert.equal(eat.progress, 0.5);
+  const night = c.fastState(day, new Date(2027, 0, 1, 3, 0));
+  assert.equal(night.phase, 'fasting');
+  assert.equal(c.dateKey(night.since), '2026-12-31');
+  assert.equal(night.progress, 0.5);
+  const wrap = { start: '20:00', end: '04:00' };
+  assert.equal(c.fastState(wrap, new Date(2028, 1, 29, 0, 0)).phase, 'eating');
+  assert.equal(c.fastState(wrap, new Date(2028, 1, 29, 12, 0)).phase, 'fasting');
+  assert.equal(c.fastState(day, new Date(2027, 0, 1, 18, 0)).phase, 'fasting');
+  assert.equal(c.fastState({ type: '5:2' }, new Date(2027, 0, 4, 9, 0)).phase, 'light');
+});
+
+test('schedule: late start, weekend, pause, health, rest day', () => {
+  const at = (list, id) => list.find((i) => i.id === id)?.time;
+  const normal = c.schedule({}, '2026-12-28');
+  assert.equal(at(normal, 'morning'), '08:10');
+  assert.equal(at(normal, 'calisthenics'), '16:00');
+  const late = c.schedule({}, '2026-12-28', { lateStart: '10:00' });
+  assert.equal(at(late, 'morning'), '10:10');
+  assert.equal(at(late, 'firstmeal'), '12:00');
+  assert.equal(at(late, 'evening'), '20:00');
+  const veryLate = c.schedule({}, '2026-12-28', { lateStart: '23:50' });
+  assert.ok(veryLate.filter((i) => i.shift).every((i) => i.time <= '22:30'));
+  assert.equal(at(c.schedule({ weekendStart: '09:00' }, '2027-01-02'), 'water'), '09:00');
+  assert.ok(c.schedule({}, '2026-12-28', { paused: true }).every((i) => i.kind === 'water' || i.kind === 'meal'));
+  const off = c.schedule({ health: { under18: true, clot: true } }, '2026-12-28');
+  assert.equal(at(off, 'firstmeal'), undefined);
+  assert.equal(at(off, 'lymph'), undefined);
+  assert.equal(at(c.schedule({ restDays: [1] }, '2026-12-28'), 'calisthenics'), undefined);
+});
+
+test('due now, next and missed', () => {
+  const items = c.schedule({}, '2026-12-29');
+  const r = c.dueNow(items, { water: 'done' }, '13:10');
+  assert.equal(r.current.id, 'firstmeal');
+  assert.ok(r.due);
+  assert.ok(r.missed.some((i) => i.id === 'morning'));
+  assert.equal(r.next.length, 2);
+  assert.equal(c.dueNow(items, {}, '07:00').due, false);
+});
+
+test('calendar text', () => {
+  const ics = c.buildICS({}, 'https://example.invalid/daily-coach/', '2026-12-29');
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
+  assert.ok(!/[^\r]\n/.test(ics), 'CRLF only');
+  const enc = new TextEncoder();
+  assert.ok(ics.split('\r\n').every((l) => enc.encode(l).length <= 75));
+  const flat = ics.replace(/\r\n /g, '');
+  assert.ok(flat.includes('X-WR-CALNAME:Daily Coach'));
+  assert.ok(flat.includes('UID:calisthenics@daily-coach'));
+  assert.ok(flat.includes('DTSTART:20261230T160000'), 'starts on a Wednesday');
+  assert.ok(flat.includes('BYDAY=MO,WE,FR'));
+  assert.ok(flat.includes('BYDAY=SU,TU,TH,SA'));
+  assert.ok(flat.includes('SUMMARY:Water\\, wake-up and morning strength'));
+  assert.ok(flat.includes('URL:https://example.invalid/daily-coach/#/do/evening'));
+  assert.equal((flat.match(/BEGIN:VEVENT/g) || []).length, 6);
+  assert.equal((flat.match(/BEGIN:VALARM/g) || []).length, 6);
+  assert.equal(ics, c.buildICS({}, 'https://example.invalid/daily-coach/', '2026-12-29'), 'stable');
+  assert.ok(c.foldLine('é'.repeat(100)).split('\r\n').every((l) => enc.encode(l).length <= 75));
+  const breaks = c.buildBreakICS({ deskFrom: '09:00', deskTo: '10:00', deskEvery: 30 }, 'x/', '2027-01-02');
+  assert.equal((breaks.match(/BEGIN:VEVENT/g) || []).length, 3);
+  assert.ok(breaks.includes('DTSTART:20270104T090000'), 'first weekday after a Saturday');
+});
+
+test('merge is commutative, idempotent and keeps deletes', () => {
+  const a = { v: 1, days: { '2027-01-01': { w: { id: 'w', t: 5, ml: 250 }, x: { id: 'x', t: 1, ml: 1 } } }, settings: { figure: { v: 'man', t: 2 } } };
+  const b = { v: 1, days: { '2027-01-01': { w: { id: 'w', t: 9, deleted: true } }, '2027-01-02': { y: { id: 'y', t: 3 } } }, settings: { figure: { v: 'woman', t: 4 }, wake: { v: '07:00', t: 1 } } };
+  const ab = c.merge(a, b);
+  assert.deepEqual(ab, c.merge(b, a));
+  assert.deepEqual(ab, c.merge(ab, ab));
+  assert.deepEqual(ab, c.merge(ab, a));
+  assert.equal(ab.days['2027-01-01'].w.deleted, true);
+  assert.equal(ab.days['2027-01-01'].x.ml, 1);
+  assert.equal(ab.settings.figure.v, 'woman');
+  const tie = (v) => ({ v: 1, days: {}, settings: { k: { v, t: 1 } } });
+  assert.deepEqual(c.merge(tie('a'), tie('b')), c.merge(tie('b'), tie('a')));
+});
+
+test('store: saves, reports a full disk, validates imports', () => {
+  const s = createStore(memory(), () => 100);
+  assert.ok(s.put('2027-01-01', 'water-1', { ml: 250 }));
+  assert.ok(s.remove('2027-01-01', 'water-1'));
+  assert.equal(d.waterToday(s.state, '2027-01-01'), 0);
+  const full = createStore({ getItem: () => null, setItem: () => { throw new Error('quota'); } });
+  assert.equal(full.set('figure', 'woman'), false);
+  assert.match(full.lastError, /Not saved/);
+  assert.throws(() => s.importText('{'), /JSON/);
+  assert.throws(() => s.importText('{"a":1}'), /not a Daily Coach file/);
+  assert.throws(() => validate({ ...empty(), v: 9 }), /newer/);
+  const copy = createStore(memory());
+  copy.importText(s.exportText());
+  assert.deepEqual(copy.state.days, s.state.days);
+  const mem = memory({ [KEY]: 'broken' });
+  createStore(mem).set('figure', 'man');
+  assert.equal(mem.m.get(`${KEY}-unreadable`), 'broken');
+});
+
+test('sync: creates a secret gist without the token in it, plain errors', async () => {
+  const mem = memory();
+  const store = createStore(mem);
+  store.put('2027-01-01', 'water-1', { ml: 250 });
+  const calls = [];
+  const ok = (body) => ({ ok: true, status: 200, json: async () => body, headers: { get: () => null } });
+  const sync = createSync(store, mem, async (url, o) => { calls.push([url, o]); return ok(o.method === 'POST' ? { id: 'g1' } : []); });
+  assert.ok(await sync.connect('SECRETTOKEN'));
+  const post = calls.find(([, o]) => o.method === 'POST');
+  assert.equal(JSON.parse(post[1].body).public, false);
+  assert.ok(!post[1].body.includes('SECRETTOKEN'));
+  assert.ok(calls.every(([u]) => u.startsWith('https://api.github.com/') && !u.includes('SECRETTOKEN')));
+  assert.ok(JSON.parse(post[1].body).files[FILE]);
+  assert.ok(!store.exportText().includes('SECRETTOKEN'));
+  const bad = createSync(store, mem, async () => ({ ok: false, status: 401, headers: { get: () => null } }));
+  assert.equal(await bad.run(), false);
+  assert.match(bad.error, /refused the token/);
+  const gone = createSync(store, mem, async () => { throw new TypeError('x'); });
+  await gone.run();
+  assert.match(gone.error, /offline/);
+});
+
+test('desk nudge: snooze, meeting, silent after three', () => {
+  let s = nudgeStep({ mode: 'off', at: 0, unanswered: 0 }, 'start', 0, 1000);
+  assert.equal(s.at, 1000);
+  for (let i = 0; i < 3; i++) s = nudgeStep(s, 'due', 5000, 1000);
+  assert.equal(s.mode, 'silent');
+  s = nudgeStep(s, 'back', 9000, 1000);
+  assert.deepEqual([s.mode, s.at, s.unanswered], ['running', 10000, 0]);
+  assert.equal(nudgeStep(s, 'meeting', 0, 1000).at, 3600000);
+  assert.equal(nudgeStep(s, 'snooze', 0, 1000).at, 600000);
+  assert.equal(nudgeStep(s, 'pause', 0, 1000).mode, 'paused');
+});
+
+test('sessions build from the plans; circuit progress', () => {
+  const s = createStore(memory());
+  s.put('2027-01-04', 'test-pushup', { value: 4 });
+  const morning = buildSession(s.state, '2027-01-04', 'morning');
+  assert.equal(morning.steps[0].move, 'inclinePushup');
+  assert.equal(sum(morning.steps.filter((x) => x.move === 'inclinePushup').map((x) => x.reps)), 16);
+  assert.equal(buildSession(s.state, '2027-01-04', 'calisthenics').circuit, 'B');
+  assert.equal(buildSession(s.state, '2027-01-04', 'firstmeal'), null);
+  for (const day of ['2027-01-04', '2027-01-08']) s.put(day, 'rate-calisthenics', { value: 'easy', circuit: 'B' });
+  assert.equal(d.circuitLevel(s.state, 'B', '2027-01-13'), 1);
+  assert.equal(buildSession(s.state, '2027-01-13', 'calisthenics').steps[0].reps, 17);
+});
+
+test('breath target rises 5 s a week when holds reach the signal, and falls when they do not', async () => {
+  const { breathForPlan } = await import('../js/data.js');
+  const state = { days: {}, settings: {} };
+  let start = null;
+  const seen = [];
+  for (let w = 0; w < 6; w++) {
+    const results = () => breathForPlan(state);
+    start = start === null ? 15 : c.breathPlan({ results: results(), startOfWeekTarget: start }).target;
+    for (let d = 0; d < 7; d++) {
+      const day = c.addDays('2026-12-28', w * 7 + d);
+      const { target } = c.breathPlan({ results: results(), startOfWeekTarget: start });
+      state.days[day] = Object.fromEntries([1, 2, 3, 4].map((n) => [`breath-${n}`, { id: `breath-${n}`, t: n, secs: target, target }]));
+    }
+    seen.push(state.days[c.addDays('2026-12-28', w * 7 + 6)]['breath-1'].target);
+  }
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i] - seen[i - 1] <= 5 && seen[i] > seen[i - 1], seen.join());
+  assert.ok(seen[0] <= 20);
+  for (let n = 1; n < 8; n++) state.days['2027-02-20'] = { ...state.days['2027-02-20'], [`breath-${n}`]: { id: `breath-${n}`, t: n, secs: 12, target: 40 } };
+  assert.equal(c.breathPlan({ results: breathForPlan(state), startOfWeekTarget: 40 }).target, 12);
+});
+
+test('calendar follows a different weekend start', () => {
+  const ics = c.buildICS({ weekendStart: '09:30' }, 'https://example.invalid/', '2026-12-29');
+  assert.match(ics, /UID:morning-weekend@daily-coach/);
+  assert.match(ics, /DTSTART:20270102T093000/);
+});
+
+test('sync reads a file above 1 MB from its own address without sending the token', async () => {
+  const { createSync, FILE } = await import('../js/sync.js');
+  const { createStore } = await import('../js/store.js');
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+  const box = mem(), store = createStore(mem());
+  const remote = { v: 1, days: { '2026-12-28': { a: { id: 'a', t: 5 } } }, settings: {} };
+  const calls = [];
+  const reply = (o) => ({ ok: true, status: 200, headers: new Map(), json: async () => o, text: async () => JSON.stringify(o) });
+  const sync = createSync(store, box, async (url, o) => {
+    calls.push([url, o?.headers?.Authorization]);
+    if (url.includes('per_page')) return reply([{ id: 'g', files: { [FILE]: {} } }]);
+    if (url.startsWith('https://gist.githubusercontent.com')) return reply(remote);
+    return reply({ id: 'g', files: { [FILE]: { truncated: true, content: '{', raw_url: 'https://gist.githubusercontent.com/x/raw' } } });
+  });
+  assert.equal(await sync.connect('tok'), true, sync.error);
+  assert.ok(store.state.days['2026-12-28'].a);
+  assert.equal(calls.find(([u]) => u.includes('usercontent'))[1], undefined);
+});

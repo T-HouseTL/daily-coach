@@ -1,0 +1,116 @@
+import { h, button, field, check, section, hhmm, toast } from '../ui.js';
+import { buildICS, buildBreakICS, dateKey } from '../core.js';
+import { settingsOf } from '../data.js';
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const HEALTH = [
+  ['under18', 'I am under 18'], ['pregnant', 'Pregnant or breastfeeding'], ['diabetes', 'Diabetes or blood-sugar medicine'],
+  ['eating', 'A past eating disorder'], ['heart', 'A heart condition'], ['lung', 'A lung condition'], ['epilepsy', 'Epilepsy'],
+  ['fainting', 'Fainting'], ['clot', 'A blood clot'], ['infection', 'An infection or fever'],
+  ['organ', 'Heart or kidney failure'], ['cancer', 'Cancer or cancer treatment'],
+];
+
+export const healthList = (health, onchange) => h('div', null,
+  HEALTH.map(([key, label]) => check(label, health[key], (on) => { health = { ...health, [key]: on }; onchange(health); })),
+  h('p', { class: 'quiet' }, 'These switch off fasting, breath holds or lymph strokes where they are not safe. Ask your doctor.'));
+
+export function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const source = (text, href) => h('li', null, text, ' ', href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, 'Source') : null);
+
+export function settings(root, ctx) {
+  const { store, sync } = ctx;
+  const set = settingsOf(store.state);
+  const redraw = () => ctx.rerender();
+  const input = (key, type, attrs = {}) => h('input', {
+    type, value: set[key], ...attrs, onchange: (e) => {
+      const v = e.target.value;
+      if (v === '' || !e.target.checkValidity()) return;
+      store.set(key, type === 'number' ? Number(v) : v);
+    },
+  });
+  const sw = (key, label) => check(label, set[key], (on) => store.set(key, on));
+  const base = location.origin + location.pathname;
+
+  root.append(h('h1', null, 'Settings'));
+  if (store.lastError) root.append(h('p', { class: 'warn', role: 'alert' }, store.lastError));
+
+  root.append(section('Times',
+    field('Day starts', input('wake', 'time')), field('Weekend start', input('weekendStart', 'time')),
+    field('Walk', input('walk', 'time')), field('Calisthenics', input('calisthenics', 'time')),
+    field('Evening strength', input('evening', 'time')), field('Breathing', input('breathe', 'time')),
+    h('a', { href: '#/fast' }, 'Meal times are set on the Fast screen')));
+
+  root.append(section('Days without strength work',
+    DAYS.map((name, d) => check(name, set.restDays.includes(d), (on) => store.set('restDays', on ? [...set.restDays, d] : set.restDays.filter((x) => x !== d)))),
+    h('p', { class: 'quiet' }, 'Sunday is already an easy day with half the push-ups.')));
+
+  root.append(section('Goals and figure',
+    field('Water goal, ml', input('waterGoal', 'number', { min: 500, max: 4000, step: 100 })),
+    field('Figure', h('select', { onchange: (e) => store.set('figure', e.target.value) },
+      ['man', 'woman'].map((x) => h('option', { value: x, selected: set.figure === x }, x === 'man' ? 'Man' : 'Woman')))),
+    sw('sound', 'Beeps'), sw('voice', 'Spoken count and cues')));
+
+  root.append(section('Desk mode',
+    field('From', input('deskFrom', 'time')), field('To', input('deskTo', 'time')),
+    field('Break every, minutes', input('deskEvery', 'number', { min: 15, max: 120, step: 5 })),
+    sw('eyeAlerts', 'Also an eye alert every 20 minutes'),
+    h('p', { class: 'quiet' }, 'Desk mode works only while this app is open on a computer. Turn it on from Today.')));
+
+  root.append(section('Calendar reminders',
+    h('div', { class: 'row wrap' },
+      button('Add day to calendar', () => download('daily-coach.ics', buildICS(set, base), 'text/calendar'), 'primary'),
+      button('Desk breaks file', () => download('daily-coach-breaks.ics', buildBreakICS(set, base), 'text/calendar'))),
+    h('ol', null,
+      h('li', null, 'On the Mac, open the downloaded file.'),
+      h('li', null, 'Choose New Calendar in iCloud, then the iPhone gets it too.'),
+      h('li', null, 'To change times, delete that calendar first.'),
+      h('li', null, 'Then add the new file again.')),
+    h('p', { class: 'quiet' }, 'The calendar uses your weekday times. A late or weekend start does not move it.')));
+
+  const token = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false' });
+  root.append(section('Computer and phone together',
+    h('p', null, 'Optional. Your data goes into a secret gist in your own GitHub account. Anyone who has its link can read a secret gist, so it holds training and water data, no name. The token stays on this device only.'),
+    sync.on
+      ? h('div', null,
+        h('p', { class: sync.error ? 'warn' : 'quiet', role: 'status' }, sync.error || (sync.last ? `Last synced ${hhmm(new Date(sync.last))}` : 'Not synced yet')),
+        h('div', { class: 'row' }, button('Sync now', () => sync.run()), button('Turn off on this device', () => { sync.disconnect(); redraw(); }, 'plain')))
+      : h('div', null,
+        h('p', { class: 'quiet' }, 'In GitHub, make a token that may use gists and nothing else. Type it here on each device; you can copy it on the Mac and paste it on the iPhone.'),
+        field('GitHub token', token),
+        sync.error ? h('p', { class: 'warn', role: 'alert' }, sync.error) : '',
+        button('Connect', () => { const v = token.value.trim(); token.value = ''; if (v) sync.connect(v); }, 'primary'))));
+
+  const file = h('input', {
+    type: 'file', accept: '.json,application/json', onchange: async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try { store.importText(await f.text()); toast('Backup merged in.'); redraw(); } catch (err) { toast(err.message); }
+    },
+  });
+  root.append(section('Backup',
+    button('Save a backup file', () => {
+      download(`daily-coach-backup-${dateKey(new Date())}.json`, store.exportText(), 'application/json');
+      ctx.write('daily-coach-backup', String(Date.now()));
+    }),
+    field('Restore from a backup', file, 'The file is merged with what is here. Newer entries win.')));
+
+  root.append(section('Health answers', healthList(set.health, (v) => store.set('health', v))));
+
+  root.append(section('What this app can and cannot do',
+    h('ul', { class: 'facts' },
+      source('Training one place does not take the fat from that place (13 studies, 1,158 people; one small 2023 trial disagrees). Targeted moves firm the muscle.', 'https://doi.org/10.5114/HM.2022.110373'),
+      source('The small trial that disagrees.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10680576/'),
+      source('Short walks every 30 minutes help blood sugar (11 people).', 'https://pubmed.ncbi.nlm.nih.gov/36728338/'),
+      source('Seated heel lifts raise muscle metabolism. Not proven for fat loss.', 'https://pubmed.ncbi.nlm.nih.gov/36034224/'),
+      source('Looking far eases eye strain while you do it. Eye exercises are not shown to improve eyesight.', 'https://pubmed.ncbi.nlm.nih.gov/35963776/'),
+      source('A 90 second hold after breathing out is far past the usual 40 seconds. Blackout can come without warning.'),
+      source('Lymph strokes move fluid, not fat.'))));
+}

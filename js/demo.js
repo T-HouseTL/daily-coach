@@ -1,0 +1,100 @@
+// Every exercise picture goes through here. A video wins; else the 3D stand-in; else the written cues.
+// Screens never import figure.js themselves.
+import { h } from './ui.js';
+import { LIB } from './library.js';
+
+// Real videos, once filmed: { pushup: { man: './assets/video/pushup-man.mp4', woman: '...' } }
+export const VIDEOS = {};
+
+const fileFor = (move, sex) => LIB[move]?.video?.[sex] || VIDEOS[move]?.[sex] || '';
+
+let current = null; // one picture, and so one Trainer, at a time
+
+export function mountDemo(container, moveId, sex, { playing = true, speed = 1, flip = false, tempo = 0 } = {}) {
+  current?.destroy();
+  let trainer = null, video = null, dead = false, turn = 0;
+  const playBtn = h('button', { type: 'button', class: 'figure-play', onclick: () => (playing ? api.pause() : api.play()) });
+  const stage = h('div', { class: 'demo-stage' });
+  container.replaceChildren(stage, playBtn);
+
+  // tempo (seconds per repetition) keeps the stand-in in step with the spoken count
+  const apply = () => {
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+    if (video) {
+      video.playbackRate = speed;
+      video.classList.toggle('flipped', flip);
+      if (playing) video.play().catch(() => {}); else video.pause();
+    } else if (trainer) {
+      trainer.speed = speed * (tempo && trainer.move?.dur ? trainer.move.dur / tempo : 1);
+      trainer.playing = playing;
+      trainer.flip = flip;
+    }
+  };
+
+  const drop = () => {
+    try { trainer?.dispose(); trainer?.r?.forceContextLoss(); } catch { /* already gone */ }
+    trainer = null;
+    video = null;
+    stage.replaceChildren();
+  };
+
+  const cues = () => {
+    drop();
+    playBtn.hidden = true;
+    stage.replaceChildren(h('div', { class: 'figure-note' },
+      h('p', null, 'The moving picture cannot be shown here. Follow the cues.'),
+      h('ul', null, (LIB[moveId]?.cues || []).map((c) => h('li', null, c)))));
+  };
+
+  async function load() {
+    const mine = ++turn;
+    const stale = () => dead || mine !== turn;
+    const label = `${LIB[moveId]?.name || moveId}, ${sex}`;
+    const src = fileFor(moveId, sex);
+    playBtn.hidden = false;
+    if (src) {
+      drop();
+      video = h('video', { src, loop: true, playsinline: true, preload: 'auto', 'aria-label': label });
+      video.muted = true;
+      video.addEventListener('error', () => { if (!stale()) cues(); });
+      stage.append(video);
+      apply();
+      return;
+    }
+    try {
+      if (!trainer) {
+        drop();
+        const { Trainer } = await import('./figure.js');
+        if (stale()) return;
+        const canvas = h('canvas', { role: 'img' });
+        stage.append(canvas);
+        trainer = new Trainer(canvas);
+      }
+      trainer.canvas.setAttribute('aria-label', label);
+      trainer.flip = flip;
+      trainer.playing = playing;
+      await trainer.show(moveId, sex);
+      if (!stale()) apply();
+    } catch {
+      if (!stale()) cues();
+    }
+  }
+
+  const api = {
+    play() { playing = true; apply(); },
+    pause() { playing = false; apply(); },
+    setSex(next) { if (next !== sex) { sex = next; load(); } },
+    setSpeed(next) { speed = next; apply(); },
+    setFlip(next) { flip = !!next; apply(); },
+    destroy() {
+      dead = true;
+      drop();
+      container.replaceChildren();
+      if (current === api) current = null;
+    },
+  };
+  current = api;
+  apply();
+  load();
+  return api;
+}

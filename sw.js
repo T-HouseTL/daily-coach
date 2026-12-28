@@ -1,0 +1,69 @@
+// Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
+const VERSION = 'v1';
+const SHELL = `daily-coach-shell-${VERSION}`;
+const RUNTIME = `daily-coach-runtime-${VERSION}`;
+const FILES = [
+  './', './index.html', './manifest.webmanifest', './css/tokens.css', './css/app.css',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+  './js/app.js', './js/core.js', './js/data.js', './js/demo.js', './js/desk.js', './js/figure.js', './js/library.js',
+  './js/moves.js', './js/nudge.js', './js/sessions.js', './js/sound.js', './js/store.js', './js/sync.js', './js/ui.js', './js/worker.js',
+  './js/screens/breathe.js', './js/screens/fast.js', './js/screens/firstrun.js', './js/screens/moves.js',
+  './js/screens/player.js', './js/screens/progress.js', './js/screens/settings.js', './js/screens/today.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith('daily-coach-') && k !== SHELL && k !== RUNTIME) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+
+// Safari asks for videos in byte ranges, so the whole file is kept and the asked part is cut from it.
+async function video(request) {
+  const cache = await caches.open(RUNTIME);
+  let full = await cache.match(request.url);
+  if (!full) {
+    full = await fetch(request.url);
+    if (full.status !== 200) return full;
+    try { await cache.put(request.url, full.clone()); } catch { /* storage full: play without keeping */ }
+  }
+  const range = /bytes=(\d*)-(\d*)/.exec(request.headers.get('range') || '');
+  if (!range || (!range[1] && !range[2])) return full;
+  const blob = await full.blob();
+  const start = range[1] ? Number(range[1]) : Math.max(0, blob.size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), blob.size - 1) : blob.size - 1;
+  if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${blob.size}` } });
+  return new Response(blob.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': full.headers.get('Content-Type') || 'video/mp4',
+      'Content-Range': `bytes ${start}-${end}/${blob.size}`,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes',
+    },
+  });
+}
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  // api.github.com and every other outside address go straight to the network, never to a cache.
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (/\.(mp4|webm|mov)$/.test(url.pathname)) { e.respondWith(video(e.request)); return; }
+  e.respondWith((async () => {
+    const shell = await caches.open(SHELL);
+    const hit = await shell.match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
+    const cache = /\/(assets|vendor)\//.test(url.pathname) ? await caches.open(RUNTIME) : null;
+    const stored = cache && await cache.match(e.request);
+    if (stored) return stored;
+    const res = await fetch(e.request);
+    if (cache && res.ok) cache.put(e.request, res.clone());
+    return res;
+  })());
+});

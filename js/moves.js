@@ -1,0 +1,125 @@
+// The movements: key poses in metres on a 1.78 m man, scaled for the woman.
+// p is the wrist or the ankle. sp:'hip'|'chest'|'head' = the point is carried by that body part.
+const rad = (d) => d * Math.PI / 180;
+const mx = (v) => v && [-v[0], v[1], v[2]];
+const flipH = (h) => ({ ...h, p: mx(h.p), f: mx(h.f), n: mx(h.n), e: mx(h.e) });
+const flipF = (h) => ({ ...h, p: mx(h.p), t: mx(h.t), s: mx(h.s), k: mx(h.k) });
+const hands = (h) => ({ LH: h, RH: flipH(h) });
+const feet = (f) => ({ LF: f, RF: flipF(f) });
+const Y = [0, 1, 0], Z = [0, 0, 1], DOWN = [0, -1, 0];
+const lean = (d) => ({ up: [0, Math.cos(rad(d)), Math.sin(rad(d))], front: [0, -Math.sin(rad(d)), Math.cos(rad(d))] });
+
+// Straight body tipped forward by d degrees around a fixed rest point (y0,z0) that sits at (yw,zw).
+function rigid(d, yw, zw, y0, z0) {
+  const { up, front } = lean(d);
+  const w = (x, y, z) => [x, yw + (y - y0) * up[1] + (z - z0) * front[1], zw + (y - y0) * up[2] + (z - z0) * front[2]];
+  return { up, front, w, hip: w(0, 0.949, -0.043) };
+}
+const onToes = (d, zb) => rigid(d, 0.03, zb, 0.015, 0.055);
+const toeFeet = (r, d) => feet({ p: r.w(0.09, 0.086, -0.088), t: r.front, s: r.up.map((v) => -v), b: d, k: r.front });
+
+const hang = { p: [0.29, 0.98, -0.03], f: [0.08, -1, 0.1], n: [-1, 0, 0], e: [0.2, 0, -1], c: 16 };
+const onHip = { sp: 'hip', p: [0.215, 1.05, 0.02], f: [-0.45, -0.45, 0.8], n: [-0.9, -0.1, -0.5], e: [1, 0, -0.55], c: 18 };
+const flat = { p: [0.114, 0.086, -0.088], t: Z, s: DOWN, k: Z };
+const STAND = { hip: [0, 0.944, -0.043], up: Y, front: Z, chest: [0, 0, 0], head: [0, 0, 0], ...hands(hang), ...feet(flat) };
+const LIE = { up: [0, 0, -1], front: Y };
+const bentFoot = { p: [0.125, 0.086, 0.42], t: Z, s: DOWN, k: Y };
+const floorHand = { p: [0.36, 0.045, -0.06], f: [0.05, 0, 1], n: DOWN, e: [1, 0.1, 0], c: 6 };
+const SUPINE = { hip: [0, 0.125, 0], ...LIE, chest: [0, 0, 0], head: [4, 0, 0], ...hands(floorHand), ...feet(bentFoot) };
+const seatFoot = { p: [0.12, 0.086, 0.42], t: Z, s: DOWN, k: [0, 0.5, 1] };
+const SEAT = { hip: [0, 0.525, -0.06], up: Y, front: Z, chest: [0, 0, 0], head: [0, 0, 0], ...hands({ p: [0.15, 0.635, 0.19], f: [-0.1, -0.1, 1], n: DOWN, e: [0.6, -0.2, -1], c: 10 }), ...feet(seatFoot) };
+const hold = (dur, a, b) => ({ dur, keys: [[0, a], [0.5, b], [1, a]] });
+const rep = (dur, a, b) => ({ dur, keys: [[0, a], [0.45, b], [0.58, b], [1, a]] });
+
+const M = {};
+{ // push-up family
+  const hand = { p: [0.30, 0.045, 0.62], f: [0, 0, 1], n: DOWN, e: [0.75, 0.25, -1], c: 2 };
+  const P = (d, o = {}) => { const r = onToes(d, -0.76); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-8, 0, 0], ...hands(hand), ...toeFeet(r, d), ...o }; };
+  M.pushup = { ...rep(3, P(74.6), P(86.6)), props: ['mat'], cam: { az: 62, el: 13, at: [0, 0.27, 0.0], h: 1.0, w: 2.25 } };
+  const I = (d) => { const r = onToes(d, -0.70); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-6, 0, 0], ...hands({ p: [0.28, 0.765, 0.36], f: [0, 0, 1], n: DOWN, e: [0.75, 0.1, -1], c: 4 }), ...toeFeet(r, d) }; };
+  M.inclinePushup = { ...rep(3, I(40), I(51)), props: ['desk'], cam: { az: 68, el: 10, at: [0, 0.75, 0], h: 1.75, w: 1.6 } };
+  const K = (d) => { const r = rigid(d, 0.065, -0.36, 0.542, -0.02); return { hip: r.hip, up: r.up, front: r.front, chest: [0, 0, 0], head: [-8, 0, 0], ...hands(hand), ...feet({ p: [0.09, 0.10, -0.80], t: [0, -0.25, -1], s: [0, 1, -0.25], k: [0, -1, 0.35] }) }; };
+  M.kneePushup = { ...rep(3, K(61), K(83)), props: ['mat'], cam: { az: 62, el: 13, at: [0, 0.27, 0.05], h: 1.05, w: 2.1 } };
+  const F = (d) => { const r = onToes(d, -0.80), s = r.w(0.2, 1.455, -0.065); return { hip: r.hip, up: r.up, front: r.front, chest: [2, 0, 0], head: [-6, 0, 0], ...hands({ p: [0.17, 0.055, s[2] + 0.245], f: Z, n: [-1, 0, 0], e: [0.2, -1, -0.3], c: 62 }), ...toeFeet(r, d) }; };
+  M.plank = { ...hold(4, F(83.8), F(83.4)), props: ['mat'], cam: { az: 62, el: 13, at: [0, 0.2, 0.0], h: 0.95, w: 2.25 } };
+  const top = P(75), drive = P(76, { RF: { p: [-0.10, 0.20, 0.16], t: [0, -1, -0.15], s: [0, 0.15, -1], k: [0, -0.2, 1], b: 10 } });
+  M.climber = { dur: 0.55, alt: true, keys: [[0, top], [0.5, drive], [1, top]], props: ['mat'], cam: { az: 62, el: 12, at: [0, 0.27, 0.0], h: 1.0, w: 2.25 } };
+  const pk = (hip, d, h) => ({ hip, up: [0, -Math.sin(rad(d)), Math.cos(rad(d))], front: [0, -Math.cos(rad(d)), -Math.sin(rad(d))], chest: [28, 0, 0], head: [h, 0, 0], ...hands({ p: [0.29, 0.045, 0.38], f: Z, n: DOWN, e: [0.7, 0.2, -1], c: 2 }), ...feet({ p: [0.11, 0.135, -0.65], t: [0, -0.42, 0.9], s: [0, -0.9, -0.42], k: Z, b: 25 }) });
+  M.pike = { ...rep(3.4, pk([0, 0.82, -0.27], 36, 0), pk([0, 0.79, -0.19], 43, -14)), props: ['mat'], cam: { az: 70, el: 10, at: [0, 0.45, -0.1], h: 1.15, w: 1.5 } };
+}
+{ // side plank, right forearm down, chest towards +x
+  const a = rad(13.7), up = [0, Math.sin(a), Math.cos(a)], front = [1, 0, 0];
+  const S = (dy) => {
+    const w = (x, y, z) => [z, 0.165 + dy + x * Math.cos(a) + y * Math.sin(a), -0.78 - x * Math.sin(a) + y * Math.cos(a)];
+    const sh = w(-0.212, 1.455, -0.065), hip = w(0, 0.949, -0.043);
+    return { hip, up, front, chest: [0, 0, 0], head: [0, 0, 0], LH: onHip, RH: { p: [sh[0] + 0.24, 0.05, sh[2]], f: [1, 0, 0], n: DOWN, e: [-0.3, -1, 0], c: 8 },
+      RF: { p: [-0.05, 0.062, -0.70], t: front, s: up.map((v) => -v), k: front }, LF: { p: [-0.05, 0.155, -0.70], t: front, s: up.map((v) => -v), k: front } };
+  };
+  M.sidePlank = { ...hold(4, S(0), S(0.006)), props: ['mat'], cam: { az: 72, el: 12, at: [0, 0.27, 0.05], h: 1.0, w: 2.3 } };
+}
+{ // legs, standing
+  const wide = feet({ p: [0.19, 0.086, -0.088], t: [0.28, 0, 1], s: DOWN, k: [0.35, 0, 1] });
+  const fwd = (y, z) => hands({ p: [0.17, y, z], f: Z, n: DOWN, e: [0.7, -0.6, -0.4], c: 6 });
+  M.squat = { ...rep(3.4, { ...STAND, hip: [0, 0.935, -0.043], ...wide, ...fwd(1.36, 0.40) }, { ...STAND, hip: [0, 0.49, -0.29], ...lean(34), chest: [-6, 0, 0], head: [-18, 0, 0], ...wide, ...fwd(0.98, 0.47) }), cam: { az: 52, el: 10, at: [0, 0.86, 0.05], h: 2.0, w: 1.2 } };
+  const narrow = { ...flat, p: [0.10, 0.086, -0.088] }, hh = hands(onHip);
+  const L0 = { ...STAND, ...hh, ...feet(narrow) };
+  const air = { p: [-0.10, 0.24, -0.46], t: [0, -0.7, 0.7], s: [0, -0.7, -0.7], k: Z, b: 20 };
+  const back = { p: [-0.10, 0.185, -0.80], t: [0, -0.8, 0.6], s: [0, -0.6, -0.8], k: [0, -0.6, 1], b: 53 };
+  M.lunge = { dur: 3.4, alt: true, keys: [[0, L0], [0.2, { ...L0, hip: [0, 0.90, -0.10], RF: air }], [0.33, { ...L0, hip: [0, 0.80, -0.26], RF: back }], [0.5, { ...L0, hip: [0, 0.575, -0.31], RF: back }], [0.58, { ...L0, hip: [0, 0.575, -0.31], RF: back }], [0.75, { ...L0, hip: [0, 0.82, -0.24], RF: back }], [0.87, { ...L0, hip: [0, 0.91, -0.10], RF: air }], [1, L0]], cam: { az: 66, el: 9, at: [0, 0.86, -0.18], h: 2.0, w: 1.3 } };
+  const far = feet({ p: [0.50, 0.086, -0.088], t: [0.22, 0, 1], s: DOWN, k: [0.3, 0, 1] });
+  const clasp = hands({ sp: 'chest', p: [0.07, 1.27, 0.25], f: [-0.55, 0.75, 0.1], n: [-0.8, -0.5, -0.2], e: [0.8, -0.8, -0.1], c: 30 });
+  M.sideLunge = { dur: 3.6, alt: true, keys: [[0, { ...STAND, hip: [0, 0.855, -0.043], ...far, ...clasp }], [0.45, { ...STAND, hip: [0.34, 0.51, -0.24], ...lean(32), chest: [-4, 0, 0], head: [-16, 0, 0], ...far, ...clasp }], [0.57, { ...STAND, hip: [0.34, 0.51, -0.24], ...lean(32), chest: [-4, 0, 0], head: [-16, 0, 0], ...far, ...clasp }], [1, { ...STAND, hip: [0, 0.855, -0.043], ...far, ...clasp }]], cam: { az: 20, el: 9, at: [0, 0.84, 0], h: 1.95, w: 1.6 } };
+  const up = feet({ p: [0.114, 0.160, -0.0125], t: [0, -0.62, 0.785], s: [0, -0.785, -0.62], k: Z, b: 38 });
+  M.calfRaise = { dur: 2.6, keys: [[0, { ...STAND, ...hh }], [0.3, { ...STAND, hip: [0, 1.018, 0.015], ...hh, ...up }], [0.55, { ...STAND, hip: [0, 1.018, 0.015], ...hh, ...up }], [1, { ...STAND, ...hh }]], cam: { az: 62, el: 8, at: [0, 0.90, 0], h: 2.05, w: 1.0 } };
+  const lift = { p: [-0.11, 0.50, 0.20], t: [0, -0.35, 1], s: [0, -1, -0.35], k: [0, 0.4, 1] };
+  M.march = { dur: 0.65, alt: true, keys: [[0, STAND], [0.5, { ...STAND, hip: [0, 0.946, -0.03], chest: [0, -6, 0], RF: lift, LH: { p: [0.25, 1.17, 0.24], f: [-0.05, 0.6, 0.8], n: [-1, 0, 0], e: [0.3, -0.5, -1], c: 45 }, RH: { p: [-0.29, 1.06, -0.20], f: [0, -0.6, 0.8], n: [1, 0, 0], e: [-0.2, 0.3, -1], c: 45 } }], [1, STAND]], cam: { az: 45, el: 8, at: [0, 0.88, 0], h: 2.05, w: 1.0 } };
+  M.chestOpener = { dur: 4, keys: [[0, { ...STAND, chest: [8, 0, 0], ...hands({ p: [0.15, 1.40, 0.42], f: Z, n: [-1, 0, 0], e: [0.8, -0.5, 0], c: 8 }) }], [0.4, { ...STAND, chest: [-9, 0, 0], head: [-3, 0, 0], ...hands({ p: [0.655, 1.42, -0.20], f: [1, 0, -0.3], n: [0.25, 0.25, 1], e: [0.2, -1, -0.3], c: 6 }) }], [0.62, { ...STAND, chest: [-9, 0, 0], head: [-3, 0, 0], ...hands({ p: [0.655, 1.42, -0.20], f: [1, 0, -0.3], n: [0.25, 0.25, 1], e: [0.2, -1, -0.3], c: 6 }) }], [1, { ...STAND, chest: [8, 0, 0], ...hands({ p: [0.15, 1.40, 0.42], f: Z, n: [-1, 0, 0], e: [0.8, -0.5, 0], c: 8 }) }]], cam: { az: 32, el: 8, at: [0, 1.22, 0], h: 1.35, w: 1.45 } };
+  const h = (y) => ({ ...STAND, head: [0, y, 0] });
+  M.neck = { dur: 8, keys: [[0, h(0)], [0.17, h(58)], [0.4, h(58)], [0.5, h(0)], [0.67, h(-58)], [0.9, h(-58)], [1, h(0)]], cam: { az: 14, el: 6, at: [0, 1.38, 0], h: 1.0, w: 0.9 } };
+  const HF = (y, z, c) => ({ ...STAND, hip: [0, y, z], chest: [c, 0, 0], ...hh, LF: { p: [0.12, 0.086, 0.38], t: Z, s: DOWN, k: [0, 0.6, 1] }, RF: { p: [-0.11, 0.10, -0.50], t: [0, -0.2, -1], s: [0, 1, -0.2], k: [0, -1, 0.6] } });
+  M.hipFlexor = { dur: 5, keys: [[0, HF(0.472, -0.03, 0)], [0.35, HF(0.435, 0.10, -4)], [0.7, HF(0.435, 0.10, -4)], [1, HF(0.472, -0.03, 0)]], props: ['mat'], cam: { az: 66, el: 9, at: [0, 0.62, 0], h: 1.5, w: 1.2 } };
+}
+{ // on the back
+  const cam = { az: 62, el: 16, at: [0, 0.24, 0.0], h: 1.0, w: 2.0 };
+  M.bridge = { dur: 3.4, keys: [[0, SUPINE], [0.35, { ...SUPINE, hip: [0, 0.355, -0.067], up: [0, -0.48, -0.877], front: [0, 0.877, -0.48], head: [28, 0, 0] }], [0.62, { ...SUPINE, hip: [0, 0.355, -0.067], up: [0, -0.48, -0.877], front: [0, 0.877, -0.48], head: [28, 0, 0] }], [1, SUPINE]], props: ['mat'], cam };
+  const armUp = { p: [0.2, 0.585, -0.50], f: [0, 1, 0], n: [-1, 0, 0], e: [1, 0, 0.3], c: 8 };
+  const table = { p: [0.115, 0.55, 0.42], t: [0, 1, 0.12], s: [0, -0.12, 1], k: [0, 1, -0.3] };
+  const DB = { ...SUPINE, ...hands(armUp), ...feet(table) };
+  const DBx = { ...DB, LH: { p: [0.22, 0.20, -0.985], f: [0, 0.15, -1], n: [-1, 0, 0], e: [1, 0.4, 0], c: 8 }, RF: { p: [-0.115, 0.16, 0.84], t: [0, 1, 0.3], s: [0, -0.3, 1], k: Y } };
+  M.deadBug = { dur: 3.6, alt: true, keys: [[0, DB], [0.5, DBx], [0.6, DBx], [1, DB]], props: ['mat'], cam: { az: 62, el: 16, at: [0, 0.30, -0.05], h: 1.0, w: 2.2 } };
+  const ear = hands({ sp: 'head', p: [0.13, 1.65, -0.07], f: [-0.75, 0.5, -0.25], n: [-0.7, 0, 0.9], e: [1, 0.05, 0.12], c: 14 });
+  const BC = { ...SUPINE, chest: [34, 0, 0], head: [14, 0, 0], ...ear, ...feet({ p: [0.115, 0.38, 0.55], t: [0, 0.8, 0.6], s: [0, -0.6, 0.8], k: Y }) };
+  const BCx = { ...BC, chest: [40, -40, 0], LH: { ...ear.LH, e: [1, 0, 0.75] }, RF: { p: [-0.10, 0.42, 0.24], t: [0, 0.6, 0.8], s: [0, -0.8, 0.6], k: [0.1, 1, -0.6] }, LF: { p: [0.115, 0.27, 0.83], t: [0, 0.5, 0.85], s: [0, -0.85, 0.5], k: Y } };
+  M.bicycle = { dur: 1.2, alt: true, keys: [[0, BC], [0.5, BCx], [1, BC]], props: ['mat'], cam: { az: 58, el: 16, at: [0, 0.28, 0.08], h: 1.0, w: 2.0 } };
+  const HO = (y) => ({ ...SUPINE, hip: [0, 0.12, 0], chest: [26, 0, 0], head: [10, 0, 0], ...hands({ sp: 'chest', p: [0.19, 1.93, 0.04], f: [0, 1, 0.05], n: [-0.8, 0, 0.6], e: [1, 0, 0], c: 6 }), ...feet({ p: [0.07, y, 0.87], t: [0, 0.35, 1], s: [0, -1, 0.35], k: Y }) });
+  M.hollow = { ...hold(4, HO(0.30), HO(0.315)), props: ['mat'], cam: { az: 66, el: 14, at: [0, 0.27, 0.05], h: 1.0, w: 2.4 } };
+  const g = (r, o) => ({ sp: 'hip', p: [0, 0.90, 0.0], r, o });
+  M.kegel = { dur: 6, keys: [[0, { ...SUPINE, glow: g(0.10, 0.12) }], [0.12, { ...SUPINE, glow: g(0.065, 0.8) }], [0.5, { ...SUPINE, glow: g(0.065, 0.8) }], [0.62, { ...SUPINE, glow: g(0.10, 0.12) }], [1, { ...SUPINE, glow: g(0.10, 0.12) }]], props: ['mat'], cam };
+  const B = (z, r, o) => ({ ...SUPINE, ...hands({ sp: 'hip', p: [0.17, 1.13, 0.135 + z], f: [-1, -0.05, 0], n: [0, 0, -1], e: [1, 0.1, -0.25], c: 8 }), glow: { sp: 'hip', p: [0, 1.10, 0.03], r, o } });
+  M.bellyBreath = { dur: 10, keys: [[0, B(0, 0.07, 0.12)], [0.4, B(0.028, 0.125, 0.5)], [1, B(0, 0.07, 0.12)]], props: ['mat'], cam };
+  const W = (t, s) => ({ ...SUPINE, hip: [0, 0.125, 0.10], ...hands({ ...floorHand, p: [0.36, 0.045, 0.02] }), ...feet({ p: [0.10, 0.985, 0.17], t, s, k: [0, 0, -1] }) });
+  M.legsUp = { dur: 4.8, keys: [[0, W([0, 0.1, -1], [0, 1, 0.1])], [0.4, W([0, 0.85, -0.5], [0, 0.5, 0.85])], [0.5, W([0, 0.85, -0.5], [0, 0.5, 0.85])], [0.9, W([0, 0.1, -1], [0, 1, 0.1])], [1, W([0, 0.1, -1], [0, 1, 0.1])]], props: ['mat', 'wall'], cam: { az: 104, el: 10, at: [0, 0.52, -0.2], h: 1.3, w: 1.35 } };
+}
+{ // on the front and on the side
+  const WP = (h) => ({ hip: [0, 0.150, -0.05], up: Z, front: DOWN, chest: [-16, 0, 0], head: [-4, 0, 0], ...hands(h), ...feet({ p: [0.11, 0.10, -0.92], t: [0, -0.3, -1], s: [0, 1, -0.3], k: DOWN }) });
+  const far = { p: [0.21, 0.28, 0.93], f: [0, 0.1, 1], n: [-0.5, -0.8, 0], e: [1, 0, 0], c: 6 }, w = { p: [0.47, 0.25, 0.46], f: [0.25, 0.1, 1], n: [-0.4, -0.9, 0], e: [0.3, 0.1, -1], c: 12 };
+  M.wPull = { dur: 3.4, keys: [[0, WP(far)], [0.4, WP(w)], [0.6, WP(w)], [1, WP(far)]], props: ['mat'], cam: { az: 48, el: 24, at: [0, 0.18, 0], h: 1.0, w: 2.2 } };
+  const IT = (y) => ({ hip: [0, 0.165, 0], up: [0, 0.17, 0.985], front: [1, 0, 0], chest: [0, 0, -32], head: [0, 0, -4], LH: { p: [0.27, 0.05, 0.20], f: [0.3, 0, 1], n: DOWN, e: [0.3, 0.6, -0.8], c: 4 }, RH: { p: [0.17, 0.05, 0.50], f: [1, 0, 0.1], n: DOWN, e: [-0.3, -1, 0.1], c: 6 },
+    RF: { p: [0.03, y, -0.85], t: [1, 0, 0], s: [0, 0.05, -1], k: [1, 0, 0] }, LF: { p: [0.34, 0.086, -0.36], t: [1, 0, -0.25], s: DOWN, k: [0.45, 1, 0.1] } });
+  M.innerThigh = { ...rep(2.6, IT(0.07), IT(0.30)), props: ['mat'], cam: { az: 72, el: 16, at: [0, 0.32, -0.12], h: 1.15, w: 2.0 } };
+}
+{ // seated and lymph
+  const up = feet({ p: [0.12, 0.160, 0.4955], t: [0, -0.62, 0.785], s: [0, -0.785, -0.62], k: [0, 0.5, 1], b: 38 });
+  const cam = { az: 58, el: 9, at: [0, 0.70, 0.1], h: 1.6, w: 1.1 };
+  M.soleus = { dur: 1.8, keys: [[0, SEAT], [0.4, { ...SEAT, ...up }], [0.55, { ...SEAT, ...up }], [0.85, SEAT], [1, SEAT]], props: ['chair'], cam };
+  const upper = { az: 22, el: 6, at: [0, 1.28, 0.05], h: 1.15, w: 1.0 };
+  const N = (p) => ({ ...STAND, head: [-3, 6, 0], LH: { sp: 'chest', p, f: [-0.85, 0.45, -0.15], n: [-0.15, -0.35, -1], e: [0.5, -1, 0.1], c: 10 } });
+  M.lymphNeck = { dur: 2.6, alt: true, keys: [[0, N([0.045, 1.405, 0.165])], [0.55, N([0.075, 1.365, 0.17])], [0.8, N([0.06, 1.39, 0.195])], [1, N([0.045, 1.405, 0.165])]], cam: upper };
+  const A = (p) => ({ ...STAND, head: [14, 14, 0], LH: { p: [0.30, 1.19, 0.38], f: [0, 0.1, 1], n: [-0.3, 1, 0], e: [0.5, -1, -0.2], c: 14 }, RH: { p, f: [1, 0, 0.35], n: [0.1, -1, -0.1], e: [-0.9, -0.5, 0.1], c: 14 } });
+  M.lymphArm = { dur: 3, keys: [[0, A([0.17, 1.265, 0.32])], [0.6, A([0.10, 1.36, 0.17])], [0.8, A([0.13, 1.40, 0.28])], [1, A([0.17, 1.265, 0.32])]], cam: upper };
+  const C = (x, y) => ({ ...STAND, head: [16, 0, 0], RH: { sp: 'hip', p: [-0.12 + x, 1.10 + y, 0.155], f: [1, 0, 0.05], n: [0, 0, -1], e: [-1, -0.3, -0.3], c: 10 }, LH: { sp: 'hip', p: [0.12 + x, 1.115 + y, 0.18], f: [-1, 0, 0.05], n: [0, 0, -1], e: [1, -0.3, -0.3], c: 10 } });
+  M.lymphBelly = { dur: 3.6, keys: [[0, C(0, -0.05)], [0.25, C(-0.055, 0)], [0.5, C(0, 0.05)], [0.75, C(0.055, 0)], [1, C(0, -0.05)]], cam: { ...upper, at: [0, 1.2, 0.05] } };
+  const G = (z, y = 0) => ({ ...SEAT, ...lean(24), head: [14, 0, 0], LH: { p: [0.235, 0.60 + y, z], f: [-0.5, -0.1, 0.9], n: [-0.8, -0.6, 0], e: [0.9, 0.1, -0.7], c: 22 }, RH: { p: [-0.0, 0.625 + y, z], f: [0.55, -0.1, 0.8], n: [0.6, -0.8, 0], e: [-0.9, 0.1, -0.7], c: 22 } });
+  M.lymphLeg = { dur: 3, keys: [[0, G(0.27)], [0.6, G(0.09)], [0.8, G(0.18, 0.06)], [1, G(0.27)]], props: ['chair'], cam };
+}
+export const MOVES = M;

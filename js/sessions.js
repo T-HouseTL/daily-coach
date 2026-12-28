@@ -1,0 +1,78 @@
+// Turns a session id into the list of steps the player walks through. Pure.
+import { LIB } from './library.js';
+import { pushupPlan, plankPlan, circuitFor, CIRCUITS, weekday, healthFlags, daysBetween } from './core.js';
+import { settingsOf, latestTest, plankCleanDays, circuitLevel, entry, allDays, testHistory, ofKind } from './data.js';
+
+const step = (move, extra) => ({ move, mode: extra.reps ? 'reps' : 'time', side: '', rest: 20, ...extra });
+const sided = (move, extra) => ['Left side', 'Right side'].map((side) => step(move, { ...extra, side }));
+
+export function pushupsFor(state, day) {
+  const pain = allDays(state).filter((d) => d <= day && entry(state, d, 'pain')).at(-1);
+  return pushupPlan({
+    test: latestTest(state, 'pushup')?.value ?? 6,
+    base: testHistory(state, 'pushup')[0]?.day || day,
+    date: day,
+    painUntil: pain ? entry(state, pain, 'pain').until : null,
+    easyDay: weekday(day) === 0,
+  });
+}
+
+export const plankFor = (state, day) => plankPlan({ best: latestTest(state, 'plank')?.value ?? 20, cleanDays: plankCleanDays(state, day) });
+
+function strength(state, day, part) {
+  const p = pushupsFor(state, day);
+  const steps = p[part].sets.map((reps, i) => step(p.variation, { reps, rest: p.rest, label: `Push-up set ${i + 1} of ${p[part].sets.length}` }));
+  const plank = plankFor(state, day);
+  plank.sets.forEach((secs, i) => steps.push(step('plank', { secs, rest: plank.rest, label: `Plank ${i + 1} of ${plank.sets.length}` })));
+  for (let i = 1; i <= 3; i++) steps.push(step('calfRaise', { reps: 20, rest: 20, label: `Calf raise set ${i} of 3` }));
+  return steps;
+}
+
+const mobility = () => [step('march', { secs: 120 }), step('chestOpener', { reps: 10 }), ...sided('hipFlexor', { secs: 30 }), step('neck', { secs: 60 })];
+
+function circuit(state, day, letter) {
+  const level = circuitLevel(state, letter, day);
+  const steps = [];
+  for (let round = 1; round <= 3; round++) {
+    for (const [move, , n, each] of CIRCUITS[letter]) {
+      const timed = LIB[move].mode === 'time';
+      const extra = { ...(timed ? { secs: n + 5 * level } : { reps: n + 2 * level }), label: `Round ${round} of 3`, rest: 30 };
+      // timed moves are done side by side; counted moves alternate and are counted per side
+      if (each && timed) steps.push(...sided(move, extra));
+      else steps.push(step(move, { ...extra, side: each ? 'Each side' : '' }));
+    }
+  }
+  return steps;
+}
+
+function lymph() {
+  return [step('lymphNeck', { secs: 60, rest: 5 }), ...sided('lymphArm', { secs: 30, rest: 5 }),
+    step('lymphBelly', { secs: 60, rest: 5 }), ...sided('lymphLeg', { secs: 30, rest: 5 })];
+}
+
+function kegels(state, day) {
+  const first = allDays(state).find((d) => ofKind(state, d, 'set-').some((e) => e.move === 'kegel')) || day;
+  const hold = daysBetween(first, day) >= 28 ? 5 : 3;
+  return [1, 2, 3].map((i) => step('kegel', { reps: 10, rest: 20, hold, tempo: hold * 2, label: `Set ${i} of 3, hold ${hold} s, rest ${hold} s` }));
+}
+
+export const BREAK_MOVES = ['march', 'chestOpener', 'neck', 'hipFlexor', 'soleus', 'calfRaise'];
+const breakStep = (move) => step(move, LIB[move].mode === 'time' ? { secs: 60 } : { reps: 10 });
+
+// Returns {id, title, steps} or null when the id is not a movement session.
+export function buildSession(state, day, id, turn = 0) {
+  const s = settingsOf(state);
+  const rest = s.restDays.includes(weekday(day));
+  if (id === 'morning' || id === 'evening') {
+    return { id, title: `${id === 'morning' ? 'Morning' : 'Evening'} ${rest ? 'mobility' : 'strength'}`, steps: rest ? mobility() : strength(state, day, id) };
+  }
+  if (id === 'calisthenics') {
+    const letter = circuitFor(day) || 'A';
+    return { id, title: `Calisthenics ${letter}`, circuit: letter, steps: circuit(state, day, letter) };
+  }
+  if (id === 'lymph') return healthFlags(s.health).noLymph ? null : { id, title: 'Lymph wake-up', steps: lymph() };
+  if (id === 'walk') return { id, title: 'Brisk walk', steps: [step('march', { secs: 25 * 60, label: 'Walk outside if you can' })] };
+  if (/^kegel[123]$/.test(id)) return { id, title: 'Kegels', steps: kegels(state, day) };
+  if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(BREAK_MOVES[turn % BREAK_MOVES.length])] };
+  return null;
+}
