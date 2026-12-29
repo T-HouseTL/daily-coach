@@ -1,5 +1,5 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v25';
+const VERSION = 'v26';
 const SHELL = `daily-coach-shell-${VERSION}`;
 // Clips and figures already on the phone stay there after an update. Raise this number only when a file in
 // assets/ or vendor/ changes under the same name; a new file needs no change here.
