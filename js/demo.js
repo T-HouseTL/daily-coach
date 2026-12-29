@@ -5,8 +5,8 @@ import { LIB } from './library.js';
 
 // The studio man and woman. Each file is one repetition as a loop; a move not listed here still uses the stand-in.
 const clip = (move) => ({ man: `./assets/video/${move}-man.mp4`, woman: `./assets/video/${move}-woman.mp4` });
-export const VIDEOS = Object.fromEntries(['pushup', 'inclinePushup', 'plank', 'calfRaise', 'march', 'soleus', 'bellyBreath', 'lymphNeck', 'lymphBelly', 'hipFlexor', 'kegel', 'lymphArm', 'squat', 'wallSit', 'wallPushup', 'cornerStretch', 'heelToe', 'oneLeg', 'closePushup', 'chairSquat'].map((m) => [m, clip(m)]));
-const REST_AT = { squat: 1.6, wallPushup: 1.5, closePushup: 1.5, chairSquat: 0.7 }; // seconds: a paused clip shows the working position, not a person standing
+export const VIDEOS = Object.fromEntries(['pushup', 'inclinePushup', 'plank', 'calfRaise', 'march', 'soleus', 'bellyBreath', 'lymphNeck', 'lymphBelly', 'hipFlexor', 'kegel', 'lymphArm', 'squat', 'wallSit', 'wallPushup', 'cornerStretch', 'heelToe', 'oneLeg', 'closePushup', 'chairSquat', 'clapHands', 'clapCollar', 'clapArmpit', 'clapElbow'].map((m) => [m, clip(m)]));
+const REST_AT = { squat: 1.6, wallPushup: 1.5, closePushup: 1.5, chairSquat: 0.7, clapHands: 0.45, clapCollar: 0.45, clapArmpit: 0.45, clapElbow: 0.45 }; // seconds: a paused clip shows the working position, not a person standing
 VIDEOS.widePushup = VIDEOS.pushup; // hands a little wide already; until its own clip is made
 
 const fileFor = (move, sex) => LIB[move]?.video?.[sex] || VIDEOS[move]?.[sex] || '';
