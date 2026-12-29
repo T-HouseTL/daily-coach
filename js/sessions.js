@@ -148,7 +148,7 @@ const tired = () => [step('march', { secs: 60, rest: 5 }), step('calfRaise', { r
 const stretch = () => [step('deepSquat', { secs: 40, rest: 10 }), step('kneeFlow', { reps: 6, rest: 10 }),
   ...sided('backTurn', { secs: 32, rest: 5 }), step('hipSwitch', { secs: 60, rest: 0 })];
 
-// Eye break. `say` is recorded, so a new sentence needs docs/voice/make.py.
+// Eye break. `say` is recorded, so a new sentence needs docs/voice/record.py.
 export const EYE_STEPS = [
   { name: 'Look far away', secs: 20, how: 'Out of the window, or at the far end of the room, 6 metres or more.', say: 'Look far away, out of the window.' },
   { name: 'Blink slowly', secs: 15, how: 'Close your eyes softly, wait a moment, open them again.', say: 'Now blink slowly. Close your eyes softly, and open them again.' },

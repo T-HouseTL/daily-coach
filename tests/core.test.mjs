@@ -855,8 +855,10 @@ test('version 21, faults of the hunt', async () => {
   // A daily one has no early notice, a weekly one three days at most.
   assert.equal(r.cleanReminder({ ...base, repeat: 'day', before: 7 }, '2027-01-01').before, 0);
   assert.equal(r.cleanReminder({ ...base, repeat: 'week', before: 7 }, '2027-01-01').before, 3);
-  // Each side counts double, also in old records.
-  assert.equal(b.secondsOf({ move: 'lunge', reps: 10 }), 2 * b.secondsOf({ move: 'squat', reps: 10 }));
+  // An each-side set lasts as long as the player counts it, also in old records.
+  const { LIB } = await import('../js/library.js');
+  assert.equal(b.secondsOf({ move: 'lunge', reps: 10, both: true }), 10 * LIB.lunge.tempo);
+  assert.equal(b.secondsOf({ move: 'lunge', reps: 10 }), 10 * LIB.lunge.tempo);
   // Only one strength set in the plan gets the whole squat goal.
   const one = createStore(memory());
   one.set('squatGoal', 30);
@@ -920,4 +922,66 @@ test('a clean plank day counts what was held, over all visits', () => {
   assert.equal(d.planksHeld(plan, held(10, 10, 10, 50)), false); // short ones, then one full
   assert.equal(d.planksHeld(plan, held(10, 50, 50, 20)), true); // a short one repeated in full
   assert.equal(d.planksHeld([{ move: 'squat', reps: 5 }], []), false);
+});
+
+test('the phone voice never speaks while the recording is loading, only when it cannot be had', async () => {
+  const keep = { w: globalThis.window, f: globalThis.fetch, u: globalThis.SpeechSynthesisUtterance, l: globalThis.location };
+  const { SAMPLE } = await import('../js/sound.js');
+  const phone = [], played = [], now = Date.now;
+  let give, bad = false, asked = 0;
+  globalThis.location = { hash: '' };
+  class Ctx {
+    constructor() { this.state = 'running'; this.currentTime = 0; }
+    decodeAudioData() { return Promise.resolve({}); }
+    createBufferSource() { return { connect() {}, stop() {}, start: (t, at) => played.push(at) }; }
+  }
+  globalThis.window = { AudioContext: Ctx, speechSynthesis: { cancel() {}, speak: (u) => phone.push(u.text) } };
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  globalThis.fetch = (url) => (asked += 1, bad ? Promise.reject(new Error('offline')) : new Promise((ok) => {
+    const reply = { ok: true, arrayBuffer: async () => new ArrayBuffer(4), json: async () => ({ Squat: [5, 1], 3: [9, 1], [SAMPLE]: [20, 3] }) };
+    if (/m4a/.test(url)) give = () => ok(reply); else ok(reply);
+  }));
+  try {
+    const s = await import('../js/sound.js?waiting');
+    s.unlock();
+    const ready = s.configure({ voice: true, voiceWho: 'woman2', sound: true });
+    s.say('Squat');
+    assert.deepEqual([phone, played], [[], []]);
+    give(); await ready;
+    assert.deepEqual([phone, played], [[], [5]], 'the name comes as soon as the recording is there');
+    const again = s.configure({ voice: true, voiceWho: 'man1', sound: true });
+    s.say(3);
+    give(); await again;
+    assert.deepEqual([phone, played], [[], [5]], 'a number is never spoken late');
+    s.configure({ voice: true, voiceWho: 'woman1', sound: true });
+    s.say('Squat'); s.hush(); give(); await new Promise((ok) => setTimeout(ok, 5));
+    assert.deepEqual([phone, played], [[], [5]], 'a word is dropped when the screen is left');
+    asked = 0;
+    const one = s.configure({ voice: true, voiceWho: 'man1', sound: true }), two = s.sample();
+    give(); await one; await two;
+    assert.equal(asked, 2, 'a new voice is fetched once, not twice');
+    assert.equal(played.at(-1), 20, 'and the sample is heard');
+    globalThis.location.hash = '#/settings';
+    s.configure({ voice: true, voiceWho: 'woman1', sound: true });
+    const gone = s.sample(), n = played.length;
+    globalThis.location.hash = '#/player';
+    give(); await gone;
+    assert.equal(played.length, n, 'the sample is not spoken on another screen');
+    s.configure({ voice: true, voiceWho: 'man1', sound: true });
+    Date.now = () => now() + 16000;
+    s.say('Squat');
+    assert.deepEqual(phone, ['Squat'], 'a line that hangs: silent for 15 seconds at most');
+    Date.now = now; phone.length = 0;
+    const tap = await import('../js/sound.js?tap'), before = tap.configure({ voice: true, voiceWho: 'woman1', sound: true });
+    give(); await before;
+    Date.now = () => now() + 20000;
+    tap.unlock(); tap.say('Squat');
+    await new Promise((ok) => setTimeout(ok, 5));
+    assert.deepEqual([phone, played.at(-1)], [[], 5], 'first tap long after the page was opened');
+    Date.now = now;
+    bad = true;
+    await s.configure({ voice: true, voiceWho: 'woman1', sound: true });
+    s.say('Squat');
+    assert.deepEqual(phone, ['Squat'], 'no internet and nothing stored');
+  } finally { globalThis.window = keep.w; globalThis.fetch = keep.f; globalThis.SpeechSynthesisUtterance = keep.u; globalThis.location = keep.l; Date.now = now; }
 });

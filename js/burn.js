@@ -31,9 +31,8 @@ export const about = (kcal) => Math.round(kcal / 5) * 5;
 export const aboutText = (kcal) => (about(kcal) ? `about ${about(kcal)} kcal` : 'under 5 kcal');
 
 // A counted set takes its repetitions times the seconds of one; a timed set the seconds that were done.
-// `both`: the count is for each side, so the time is double.
-const EACH = ['lunge', 'sideLunge', 'innerThigh', 'deadBug', 'bicycle']; // counted for each side also before version 21 wrote it down
-export const secondsOf = (set) => set.secs ?? (set.reps || 0) * (LIB[set.move]?.tempo || 0) * (set.both || EACH.includes(set.move) ? 2 : 1);
+// "Each side" sets too: the player counts them once, left and right in turn, so the time is not doubled.
+export const secondsOf = (set) => set.secs ?? (set.reps || 0) * (LIB[set.move]?.tempo || 0);
 export const kcalOf = (set, kg) => metOf(set.move) * kg * secondsOf(set) / 3600;
 
 export function burn(sets, kg) {

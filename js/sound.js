@@ -34,34 +34,48 @@ export function buzz(ms = 40) {
   } catch { /* no vibration here */ }
 }
 
-// One sound file per voice, with a list of where each phrase starts and how long it is. Made by docs/voice/make.py.
+// One sound file per voice, with a list of where each phrase starts and how long it is. Made by docs/voice/record.py and pick.py.
 // The number after ? goes up when the recordings change, so that no phone keeps the old ones.
 export const VOICES = {
-  woman1: 'Woman 1, warm and soft', woman2: 'Woman 2, livelier', woman3: 'Woman 3, British, calm', man1: 'Man, British',
+  woman1: 'Woman, warm', man1: 'Man, warm and low',
 };
-let who = '', raw = null, map = null, audio = null, playing = [];
+let who = '', raw = null, map = null, audio = null, playing = [], late = null;
+let job = Promise.resolve(), since = 0, failed = 0, lost = '';
+const PATIENCE = 15000; // how long to stay silent for a recording that is still on its way
 
-async function load(id) {
+const gone = (id) => { if (who === id) { who = ''; failed = Date.now(); lost = id; } };
+
+function load(id) {
   who = id; raw = map = audio = null;
-  try {
-    const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?6`), fetch(`./assets/voice/${id}.json?6`)]);
-    if (!a.ok || !b.ok) throw new Error('no voice');
-    const [bytes, list] = [await a.arrayBuffer(), await b.json()];
-    if (who !== id) return;
-    raw = bytes; map = list;
-    await decode();
-  } catch { if (who === id) who = ''; /* the phone's own voice speaks until the next try */ }
+  since = lost === id ? 0 : Date.now(); // a voice that could not be had is not waited for again
+  job = (async () => {
+    try {
+      const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?7`), fetch(`./assets/voice/${id}.json?7`)]);
+      if (!a.ok || !b.ok) throw new Error('no voice');
+      const got = { bytes: await a.arrayBuffer(), list: await b.json() };
+      if (who !== id) return;
+      raw = got;
+      await decode();
+    } catch { gone(id); /* no internet and nothing stored: the phone's own voice speaks until the next try */ }
+  })();
+  return job;
 }
 
 async function decode() {
   if (!ctx || !raw || audio) return;
-  const [bytes, id] = [raw, who];
+  const [{ bytes, list }, id] = [raw, who];
   raw = null;
-  const out = await ctx.decodeAudioData(bytes);
-  if (who === id) audio = out;
+  since = Date.now(); // the file may have waited a long time for the first tap
+  let out;
+  try { out = await ctx.decodeAudioData(bytes); } catch { gone(id); return; }
+  if (who !== id) return;
+  audio = out; map = list; lost = '';
+  if (late && Date.now() - late.at < 2000) say(late.text);
+  late = null;
 }
 
 export function hush() {
+  late = null;
   for (const p of playing) { try { p.stop(); } catch { /* already over */ } }
   playing = [];
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -82,7 +96,7 @@ export function unlock() {
   try {
     ctx ||= new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume();
-    decode().catch(() => {});
+    if (raw) job = decode();
   } catch { ctx = null; }
 }
 
@@ -129,6 +143,10 @@ export function say(text) {
     }
     return;
   }
+  // The recording is still on its way: wait for it, and never let the phone's own voice start in its place.
+  // A name may come up to two seconds late, a number never.
+  if (who && !audio && Date.now() - since < PATIENCE) { late = Number.isFinite(+text) ? null : { text, at: Date.now() }; return; }
+  if (!who && Date.now() - failed > 10000) { failed = Date.now(); load(on.who); }
   if (!('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(String(text));
   u.lang = 'en-US';
@@ -137,7 +155,10 @@ export function say(text) {
 
 export const SAMPLE = 'Hello. I count with you, and I tell you when to breathe.';
 export async function sample() {
-  if (on.who !== who || !audio) { await load(on.who); await decode().catch(() => {}); }
+  const place = location.hash;
+  if (on.who !== who) load(on.who);
+  await Promise.race([job, new Promise((ok) => setTimeout(ok, PATIENCE))]);
+  if (location.hash !== place) return; // it came too late: another screen is open
   const was = on.voice;
   on.voice = true;
   say(SAMPLE);

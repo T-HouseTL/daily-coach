@@ -1,5 +1,5 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v23';
+const VERSION = 'v24';
 const SHELL = `daily-coach-shell-${VERSION}`;
 // Clips and figures already on the phone stay there after an update. Raise this number only when a file in
 // assets/ or vendor/ changes under the same name; a new file needs no change here.
@@ -22,6 +22,8 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('daily-coach-') && k !== SHELL && k !== RUNTIME) await caches.delete(k);
+    const kept = await caches.open(RUNTIME); // recordings that no longer exist
+    for (const r of await kept.keys()) if (/\/voice\/woman[23]\./.test(r.url)) await kept.delete(r);
     await self.clients.claim();
   })());
 });
