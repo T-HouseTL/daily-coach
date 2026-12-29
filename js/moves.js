@@ -200,6 +200,11 @@ const M = {};
   M.chairSquat = M.squat; // stand-ins, from the closest move
   M.ground = { dur: 6, keys: [[0, calm(0.934, 2)], [0.4, calm(0.942, -5)], [1, calm(0.934, 2)]], cam: { ...cam, az: 30 } };
   M.wallPushup = M.inclinePushup;
+  const sit = (y) => ({ ...SEAT, hip: [0, y, -0.06], ...hands({ ...hang, p: [0.27, y + 0.03, -0.02] }), ...feet({ ...seatFoot, p: [0.12, 0.086, 0.36] }) });
+  M.wallSit = { dur: 4, keys: [[0, sit(0.525)], [0.5, { ...sit(0.525), chest: [-2, 0, 0] }], [1, sit(0.525)]], props: ['back'], cam: { az: 62, el: 8, at: [0, 0.7, 0.05], h: 1.65, w: 1.3 } };
+  const corner = (d, z) => ({ ...STAND, hip: [0, 0.90, z], ...lean(d), ...hands({ p: [0.47, 1.66, 0.22], f: [0, 1, 0], n: [0.7, 0, 0.7], e: [0.6, -1, -0.2], c: 4 }),
+    LF: { ...flat, p: [0.10, 0.086, 0.14] }, RF: { ...flat, p: [-0.10, 0.10, -0.52], b: 14 } });
+  M.cornerStretch = { dur: 6, keys: [[0, corner(3, -0.10)], [0.4, corner(8, -0.02)], [0.75, corner(8, -0.02)], [1, corner(3, -0.10)]], props: ['corner'], cam: { az: 166, el: 14, at: [0, 0.95, 0], h: 2.0, w: 1.4 } };
   M.heelToe = M.ground;
   M.oneLeg = M.march;
   M.hipSway = { ...round(2, 8, (t) => ({ ...STAND, ...wide, ...body(0.095 * S(t), 0, 0, -9 * S(t), 0.905), ...low })), cam };

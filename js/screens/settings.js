@@ -15,7 +15,7 @@ export const HEALTH = [
 
 export const healthList = (health, onchange) => h('div', null,
   HEALTH.map(([key, label]) => check(label, health[key], (on) => { health = { ...health, [key]: on }; onchange(health); })),
-  h('p', { class: 'quiet' }, 'These switch off fasting, breath holds or lymph work where they are not safe. Ask your doctor.'));
+  h('p', { class: 'quiet' }, 'These switch off fasting, breath holds, the wall sit or lymph work where they are not safe. Ask your doctor.'));
 
 export function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

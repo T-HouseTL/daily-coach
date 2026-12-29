@@ -20,6 +20,7 @@ export const MET = {
   legsUp: 1.0, // 07021
   ground: 1.3, // 07040 standing quietly
   chairSquat: 2.8, // 02024, light
+  wallSit: 2.8, // 02024, light, nearest (it names the plank)
   wallPushup: 2.8, // 02024, light
 };
 export const metOf = (move) => MET[move] ?? MET[LIB[move]?.group] ?? 0;

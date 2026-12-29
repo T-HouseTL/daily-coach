@@ -886,3 +886,38 @@ test('version 21, faults of the hunt', async () => {
   old.put('2026-12-20', 'weight', { kg: 70 });
   assert.match(f.shareText(old.state, '2026-12-29', f.HELLOS[0], ['weight']), /Weight: not noted/);
 });
+
+test('wall sit and corner chest stretch', async () => {
+  const { buildSession, breakMoves } = await import('../js/sessions.js');
+  const day = '2027-01-04', fresh = () => createStore(memory());
+  const ids = (s, part) => buildSession(s.state, day, part).steps.map((x) => x.move);
+  const sits = (s) => [ids(s, 'evening').includes('wallSit'), breakMoves(s.state, day).includes('wallSit')];
+  const plain = fresh();
+  assert.equal(ids(plain, 'morning').at(-1), 'cornerStretch');
+  assert.deepEqual(ids(plain, 'evening').slice(-2), ['wallSit', 'cornerStretch']);
+  assert.deepEqual([ids(plain, 'morning').includes('wallSit'), ...sits(plain)], [false, true, true]);
+  assert.equal(buildSession(plain.state, day, 'break', breakMoves(plain.state, day).indexOf('wallSit')).steps[0].secs, 30); // not a minute
+  for (const key of ['pregnant', 'heart', 'organ', 'lung', 'epilepsy', 'fainting', 'clot']) {
+    const s = fresh(); s.set('health', { [key]: true });
+    assert.deepEqual([...sits(s), ids(s, 'evening').at(-1)], [false, false, 'cornerStretch'], key);
+  }
+  const high = fresh(); high.put('2027-01-02', 'bp-1', { sys: 150, dia: 80, pulse: null });
+  const normal = fresh(); normal.put('2027-01-02', 'bp-1', { sys: 120, dia: 78, pulse: null });
+  const old = fresh(); old.put('2026-12-20', 'bp-1', { sys: 150, dia: 95, pulse: null });
+  assert.deepEqual([sits(high), sits(normal), sits(old)], [[false, false], [true, true], [true, true]]);
+  // A normal week does not hide a high reading today, nor a very high one some days ago.
+  const week = (last, at = 6) => { const s = fresh(); for (let i = 0; i < 7; i++) { const [sys, dia] = i === at ? last : [115, 75]; s.put(`${i < 3 ? `2026-12-${29 + i}` : `2027-01-0${i - 2}`}`, 'bp-1', { sys, dia, pulse: null }); } return s; };
+  assert.deepEqual([[185, 122], [138, 80], [118, 76]].map((r) => sits(week(r))[0]), [false, false, true]);
+  assert.deepEqual([sits(week([185, 122], 2))[0], sits(week([138, 80], 2))[0]], [false, true]);
+  const fast = fresh(); fast.set('longFast', { start: +new Date('2027-01-03T18:00'), hours: 48 });
+  assert.deepEqual(sits(fast), [false, false]);
+});
+
+test('a clean plank day counts what was held, over all visits', () => {
+  const plan = [50, 50, 20].map((secs) => ({ move: 'plank', secs })), held = (...l) => l.map((secs) => ({ move: 'plank', secs }));
+  assert.equal(d.planksHeld(plan, held(50, 20, 50)), true);
+  assert.equal(d.planksHeld(plan, held(50, 20)), false);
+  assert.equal(d.planksHeld(plan, held(10, 10, 10, 50)), false); // short ones, then one full
+  assert.equal(d.planksHeld(plan, held(10, 50, 50, 20)), true); // a short one repeated in full
+  assert.equal(d.planksHeld([{ move: 'squat', reps: 5 }], []), false);
+});

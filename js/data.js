@@ -26,6 +26,12 @@ export const dayRecord = (state, day) => ({ paused: !!entry(state, day, 'pause')
 export const waterToday = (state, day) => ofKind(state, day, 'water-').reduce((s, e) => s + e.ml, 0);
 export const waterLastHour = (state, day, now) => ofKind(state, day, 'water-').filter((e) => now - e.t < 3600000).reduce((s, e) => s + e.ml, 0);
 
+// Every planned plank was held to its time, in whatever visit. The last set can be shorter than the others.
+export function planksHeld(steps, stored) {
+  const down = (list) => list.filter((x) => x.move === 'plank').map((x) => x.secs).sort((a, b) => b - a);
+  const plan = down(steps), held = down(stored);
+  return plan.length > 0 && plan.every((secs, i) => held[i] >= secs);
+}
 export const isPush = (move) => /pushup$/i.test(move);
 export const pushupsOn = (state, day) => ofKind(state, day, 'set-').filter((e) => isPush(e.move)).reduce((s, e) => s + (e.reps || 0), 0);
 

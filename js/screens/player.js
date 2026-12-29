@@ -1,6 +1,6 @@
 import { h, button, clock, keepAwake } from '../ui.js';
 import { dateKey, addDays } from '../core.js';
-import { settingsOf, ofKind, statusOf, isPush } from '../data.js';
+import { settingsOf, ofKind, statusOf, isPush, planksHeld } from '../data.js';
 import { buildSession } from '../sessions.js';
 import { LIB } from '../library.js';
 import { burn, burnWeight, aboutText, NO_WEIGHT, ESTIMATE } from '../burn.js';
@@ -190,6 +190,7 @@ export function player(root, ctx, [id, turn]) {
       message ? h('p', { class: 'warn', role: 'alert' }, message) : '',
       h('p', { class: 'quiet' }, 'Rest'), num, counted(prev),
       h('h2', null, `Next: ${LIB[x.move].name}${x.side ? `, ${x.side.toLowerCase()}` : ''}`),
+      x.move === 'wallSit' ? h('p', { class: 'quiet' }, x.label) : '',
       h('div', { class: 'row' }, button('+15 s', () => { endAt += 15000; tick(); }), button('Skip rest', beginSet, 'primary')));
     tick.num = num;
     message = '';
@@ -218,9 +219,7 @@ export function player(root, ctx, [id, turn]) {
     let saved = !store.lastError;
     if (log.length && id !== 'break') {
       saved = store.put(day, `item-${id}`, { status: 'done' });
-      const planks = session.steps.filter((y) => y.move === 'plank').length;
-      const all = ofKind(store.state, day, 'set-').filter((e) => e.session === id && e.move === 'plank');
-      if (planks && all.length >= planks && !log.some((e) => e.move === 'plank' && !e.full)) store.put(day, `plankok-${id}`);
+      if (planksHeld(session.steps, ofKind(store.state, day, 'set-').filter((e) => e.session === id))) store.put(day, `plankok-${id}`);
     }
     const rate = (value, ev) => {
       if (store.put(day, `rate-${id}`, { value, circuit: session.circuit })) ctx.go('#/');

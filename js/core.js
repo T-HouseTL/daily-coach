@@ -139,7 +139,7 @@ export const hhmmOf = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(
 export const withDefaults = (s) => ({ ...DEFAULTS, ...s });
 export const healthFlags = (h = {}) => ({
   noFast: !!(h.under18 || h.pregnant || h.diabetes || h.eating),
-  noHold: !!(h.gentle || h.pregnant || h.heart || h.lung || h.epilepsy || h.fainting),
+  noHold: !!(h.gentle || h.pregnant || h.heart || h.organ || h.lung || h.epilepsy || h.fainting),
   noLong: !!(h.gentle || h.under18 || h.pregnant || h.diabetes || h.eating || h.heart || h.epilepsy || h.fainting || h.organ || h.cancer),
   noWeight: !!(h.under18 || h.pregnant || h.eating),
   noLymph: !!(h.clot || h.infection || h.organ || h.cancer),

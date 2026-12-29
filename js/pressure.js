@@ -13,6 +13,12 @@ export function cleanPressure({ sys, dia, pulse }) {
   if (p !== null && !(p >= 30 && p <= 220)) return { error: 'The pulse must be between 30 and 220, or empty.' };
   return { sys: a, dia: b, pulse: p };
 }
+// 135 over 85 is where high blood pressure starts when it is measured at home.
+// The newest reading counts by itself too, and so does any very high one of the week: an average can hide them.
+export function raised(state, day) {
+  const week = readings(state, addDays(day, -6), day), over = (r) => r.sys >= 135 || r.dia >= 85;
+  return !!week.length && (over(average(week)) || over(week.at(-1)) || week.some(veryHigh));
+}
 export const veryHigh = (r) => r.sys >= 180 || r.dia >= 120;
 
 // Oldest first.

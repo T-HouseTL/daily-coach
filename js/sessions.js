@@ -1,6 +1,7 @@
 // Turns a session id into the list of steps the player walks through. Pure.
 import { LIB } from './library.js';
 import { gentleOn, schedule, pushupPlan, plankPlan, circuitFor, CIRCUITS, weekday, healthFlags, daysBetween } from './core.js';
+import { raised } from './pressure.js';
 import { settingsOf, latestTest, plankCleanDays, circuitLevel, entry, allDays, testHistory, ofKind } from './data.js';
 
 const step = (move, extra) => ({ move, mode: extra.reps ? 'reps' : 'time', side: '', rest: 20, ...extra });
@@ -52,6 +53,8 @@ function strength(state, day, part) {
   const squats = squatShare(state, day, part);
   if (squats) steps.push(step('squat', { reps: squats, rest: 30, label: 'Squats' }));
   for (let i = 1; i <= 3; i++) steps.push(step('calfRaise', { reps: 20, rest: 20, label: `Calf raise set ${i} of 3` }));
+  if (part === 'evening' && wallSitOk(state, day)) steps.push(step('wallSit', { secs: 30, rest: 30, label: 'Keep breathing, come up any time. Skip it with high blood pressure, unless your doctor agrees.' }));
+  steps.push(step('cornerStretch', { secs: 30, rest: 0 }));
   return steps;
 }
 
@@ -75,9 +78,12 @@ function gentleStrength(state, day, part) {
   ];
 }
 const gentleMobility = () => [step('march', { secs: 120 }), step('chestOpener', { reps: 10 }), step('neck', { secs: 60 })];
-const GENTLE_BREAKS = ['march', 'chestOpener', 'twist', 'neck', 'calfRaise', 'chairSquat'];
+const GENTLE_BREAKS = ['march', 'chestOpener', 'cornerStretch', 'twist', 'neck', 'calfRaise', 'chairSquat'];
 
-export const breakMoves = (s) => (s.gentle ? GENTLE_BREAKS : BREAK_MOVES);
+// A wall sit raises the blood pressure while it lasts, so it stays out where breath holds do,
+// with a blood clot, with raised readings this week, and inside a long fast.
+const wallSitOk = (state, day) => { const h = settingsOf(state).health; return !healthFlags(h).noHold && !h?.clot && !raised(state, day) && !inLongFast(state, day); };
+export const breakMoves = (state, day) => (settingsOf(state).gentle ? GENTLE_BREAKS : BREAK_MOVES.filter((x) => x !== 'wallSit' || wallSitOk(state, day)));
 
 const mobility = () => [step('march', { secs: 120 }), step('chestOpener', { reps: 10 }), ...sided('hipFlexor', { secs: 30 }), step('neck', { secs: 60 })];
 
@@ -150,8 +156,8 @@ export const EYE_STEPS = [
   { name: 'Follow the dot', secs: 20, how: 'Keep your head still and move only your eyes.', say: 'Look at the screen. Follow the dot, with your head still.', dot: 'round' },
   { name: 'Close and rest', secs: 15, how: 'Eyes closed, shoulders down, breathe out slowly.', say: 'Close your eyes and rest. Drop your shoulders.' },
 ];
-export const BREAK_MOVES = ['march', 'chestOpener', 'twist', 'soleus', 'hops', 'neck', 'chairTap', 'hipFlexor', 'armSwing', 'calfRaise', 'squat'];
-const breakStep = (move) => step(move, LIB[move].mode === 'time' ? { secs: 60 } : { reps: 10 });
+export const BREAK_MOVES = ['march', 'chestOpener', 'twist', 'soleus', 'hops', 'neck', 'chairTap', 'hipFlexor', 'armSwing', 'calfRaise', 'squat', 'cornerStretch', 'wallSit'];
+const breakStep = (move) => step(move, LIB[move].mode === 'time' ? { secs: ['wallSit', 'cornerStretch'].includes(move) ? 30 : 60 } : { reps: 10 });
 
 // Returns {id, title, steps} or null when the id is not a movement session.
 export function buildSession(state, day, id, turn = 0) {
@@ -172,7 +178,7 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'dance') return { id, title: 'Dance', steps: s.figure === 'man' ? danceMan() : dance() };
   if (id === 'flow') return { id, title: 'Body flow', steps: flow() };
   if (id === 'stretch') return { id, title: 'Evening stretch', steps: stretch() };
-  const breaks = breakMoves(s);
+  const breaks = breakMoves(state, day);
   if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(breaks[turn % breaks.length])] };
   return null;
 }

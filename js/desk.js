@@ -9,7 +9,7 @@ const KEY = 'daily-coach-desk'; // this device only, never synced
 export const isComputer = () => !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)) && window.matchMedia('(pointer: fine)').matches;
 
 export function createDesk({ store, go, changed, read, write }) {
-  let turn = Math.floor(Date.now() / 3600000) % 10;
+  let turn = Math.floor(Date.now() / 3600000);
   let overlay = null, elsewhere = false;
   const settings = () => settingsOf(store.state);
   const close = () => { overlay?.remove(); overlay = null; };
@@ -26,7 +26,7 @@ export function createDesk({ store, go, changed, read, write }) {
     overlay = h('div', { class: 'overlay', role: 'alertdialog', 'aria-label': 'Break' },
       h('div', { class: 'sheet' },
         icon('eyes', 56), h('h2', null, 'Get up from the computer'),
-        h('p', null, 'Eye exercises first, then one minute of movement.'),
+        h('p', null, 'Eye exercises first, then a short movement.'),
         button('Start the eye exercises', answer('answer', () => go(`#/eyes/${mine}`)), 'primary big'),
         button('Only the movement', answer('answer', () => go(`#/do/break/${mine}`)), 'big'),
         h('div', { class: 'row' }, button('I did it', answer('answer', () => store.put(dateKey(new Date()), `eyes-${Date.now()}`, { n: 0 })), 'plain'), button('Snooze 10 min', answer('snooze'), 'plain'), button('In a meeting 1 h', answer('meeting'), 'plain'))));
