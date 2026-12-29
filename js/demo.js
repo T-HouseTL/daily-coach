@@ -5,7 +5,8 @@ import { LIB } from './library.js';
 
 // The studio man and woman. Each file is one repetition as a loop; a move not listed here still uses the stand-in.
 const clip = (move) => ({ man: `./assets/video/${move}-man.mp4`, woman: `./assets/video/${move}-woman.mp4` });
-export const VIDEOS = Object.fromEntries(['pushup', 'inclinePushup', 'plank', 'calfRaise', 'march', 'soleus', 'bellyBreath', 'lymphNeck', 'lymphBelly', 'hipFlexor', 'kegel', 'lymphArm'].map((m) => [m, clip(m)]));
+export const VIDEOS = Object.fromEntries(['pushup', 'inclinePushup', 'plank', 'calfRaise', 'march', 'soleus', 'bellyBreath', 'lymphNeck', 'lymphBelly', 'hipFlexor', 'kegel', 'lymphArm', 'squat'].map((m) => [m, clip(m)]));
+const REST_AT = { squat: 1.6 }; // seconds: a paused clip shows the working position, not a person standing
 VIDEOS.widePushup = VIDEOS.pushup; // hands a little wide already; until its own clip is made
 
 const fileFor = (move, sex) => LIB[move]?.video?.[sex] || VIDEOS[move]?.[sex] || '';
@@ -50,18 +51,23 @@ export function mountDemo(container, moveId, sex, { playing = true, speed = 1, f
       h('ul', null, (LIB[moveId]?.cues || []).map((c) => h('li', null, c)))));
   };
 
-  async function load() {
+  async function load(noVideo = false) {
     const mine = ++turn;
     const stale = () => dead || mine !== turn;
     const label = `${LIB[moveId]?.name || moveId}, ${sex}`;
-    const src = fileFor(moveId, sex);
+    const src = noVideo ? '' : fileFor(moveId, sex);
     playBtn.hidden = false;
     if (src) {
       drop();
       video = h('video', { src, loop: true, playsinline: true, preload: 'auto', 'aria-label': label });
       video.muted = true;
-      video.addEventListener('loadedmetadata', () => { if (!stale()) apply(); });
-      video.addEventListener('error', () => { if (!stale()) cues(); });
+      video.addEventListener('loadedmetadata', () => {
+        if (stale()) return;
+        if (!playing && REST_AT[moveId]) video.currentTime = REST_AT[moveId];
+        apply();
+      });
+      // no clip, for example offline: the drawn figure may still be stored on the phone
+      video.addEventListener('error', () => { if (!stale()) load(true); });
       stage.append(video);
       apply();
       return;
@@ -81,7 +87,9 @@ export function mountDemo(container, moveId, sex, { playing = true, speed = 1, f
       trainer.playing = playing;
       await trainer.show(moveId, sex);
       stage.querySelector('p.figure-note')?.remove();
-      if (!stale()) apply();
+      if (stale()) return;
+      if (!playing && !trainer.time) trainer.time = REST_AT[moveId] || 0;
+      apply();
     } catch {
       if (!stale()) cues();
     }
@@ -90,6 +98,16 @@ export function mountDemo(container, moveId, sex, { playing = true, speed = 1, f
   const api = {
     play() { playing = true; apply(); },
     pause() { playing = false; apply(); },
+    // Called on every spoken number: the repetition starts when its number is said.
+    beat(n) {
+      if (!playing) return;
+      const length = video ? video.duration : trainer?.move?.dur;
+      if (!length) return;
+      const t = (video ? video.currentTime : trainer.time) % length;
+      const off = Math.min(t, length - t) / (video ? video.playbackRate : trainer.speed);
+      if (off < 0.3) return;
+      if (video) video.currentTime = 0; else trainer.time = (n - 1) * length; // the figure changes sides on every second one
+    },
     setSex(next) { if (next !== sex) { sex = next; load(); } },
     setSpeed(next) { speed = next; apply(); },
     setFlip(next) { flip = !!next; apply(); },

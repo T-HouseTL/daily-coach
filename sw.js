@@ -1,7 +1,9 @@
 // Offline: the app shell is stored on install; figures, three.js and videos are stored when first used.
-const VERSION = 'v22';
+const VERSION = 'v23';
 const SHELL = `daily-coach-shell-${VERSION}`;
-const RUNTIME = `daily-coach-runtime-${VERSION}`;
+// Clips and figures already on the phone stay there after an update. Raise this number only when a file in
+// assets/ or vendor/ changes under the same name; a new file needs no change here.
+const RUNTIME = 'daily-coach-runtime-v22';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/tokens.css', './css/app.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
@@ -65,7 +67,12 @@ self.addEventListener('fetch', (e) => {
     const stored = cache && await cache.match(e.request);
     if (stored) return stored;
     const res = await fetch(e.request);
-    if (cache && res.ok) cache.put(e.request, res.clone());
+    if (cache && res.ok) {
+      const copy = res.clone();
+      // A new recording has a new address: the old one goes, so the phone does not fill up.
+      if (url.pathname.includes('/voice/')) await cache.delete(e.request, { ignoreSearch: true });
+      cache.put(e.request, copy);
+    }
     return res;
   })());
 });

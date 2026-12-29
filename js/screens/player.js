@@ -128,7 +128,7 @@ export function player(root, ctx, [id, turn]) {
         const n = Math.min(x.reps, Math.floor((now - startAt) / (tempoOf(x) * 1000)) + 1);
         tick.num.textContent = String(n);
         tick.bar(n / x.reps);
-        if (n !== said) { said = n; say(n); buzz(30); }
+        if (n !== said) { said = n; demo.beat(n); say(n); buzz(30); }
       }
     } else if (phase === 'rest') {
       const left = Math.ceil((endAt - now) / 1000);
