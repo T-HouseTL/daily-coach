@@ -128,7 +128,7 @@ export function fastState(plan, now) {
 export const DEFAULTS = {
   wake: '08:00', weekendStart: '08:00', evening: '20:00', breathe: '21:00', walk: '13:00', calisthenics: '16:00',
   fastPlan: '18:6', eatStart: '12:00', eatEnd: '18:00', lightDays: [1, 4],
-  restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true,
+  restDays: [], figure: 'man', waterGoal: 2000, sound: true, voice: true, praise: true,
   deskFrom: '08:30', deskTo: '18:00', deskEvery: 30, eyeAlerts: false,
   tiles: null, weightGoal: null, weightPace: 0.5, height: null, weighEvery: 'daily', weighDay: 1, voiceWho: 'woman1',
   longFast: null, music: 'beat', musicOther: 'off', musicLink: '', musicLinks: [], plans: {}, planWeeks: {}, quits: [], stepGoal: 7000, sleepGoal: 7, squatGoal: 30, floorGoal: 10, gentle: false, breathTone: 'off', breathTech: 'calm', breathMins: {}, breathOwn: [], sitMins: 15, sitSound: 'pad', sitMusic: 'youtube', sitVoice: true, cycleUsual: null, breathHolds: null, toneMix: { tones: [528, 963], beat: true }, toneVolume: 40,

@@ -46,6 +46,17 @@ export function toast(text) {
   toast.timer = setTimeout(() => { box.hidden = true; }, 5000);
 }
 
+// A compliment: on top, where no button is. It goes away by itself, or with a tap.
+export function cheer(text) {
+  const box = document.getElementById('cheer');
+  clearTimeout(cheer.timer);
+  box.hidden = true;
+  box.replaceChildren(icon('sun', 28), h('span', null, text));
+  box.onclick = () => { box.hidden = true; };
+  requestAnimationFrame(() => { box.hidden = false; });
+  cheer.timer = setTimeout(() => { box.hidden = true; }, 6000);
+}
+
 // Keeps the screen on while a session runs; taken again when the page comes back.
 export function keepAwake() {
   let lock = null, done = false;

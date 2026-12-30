@@ -228,6 +228,11 @@ main:has(.breath-stage) > h1 { display: none; }
 .sheet { display: flex; flex-direction: column; gap: var(--s-3); width: min(100%, 28rem); background: var(--panel); border-radius: var(--radius); padding: var(--s-5); text-align: center; }
 .toast, .update { position: fixed; z-index: 11; left: var(--s-4); right: var(--s-4); background: var(--field); border-radius: var(--radius); padding: var(--s-3); text-align: center; }
 .toast { bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 28rem; margin-inline: auto; }
+.cheer { position: fixed; z-index: 12; top: calc(var(--s-3) + env(safe-area-inset-top)); left: var(--s-4); right: var(--s-4); max-width: 28rem; margin-inline: auto; display: flex; align-items: center; gap: var(--s-3); background: var(--accent); color: var(--on-accent); border-radius: var(--radius); padding: var(--s-4); font-weight: 600; font-size: var(--t-17); animation: cheer 420ms var(--ease); }
+.cheer[hidden] { display: none; }
+.cheer .icon { flex: none; }
+.cheer-line { font: 400 var(--t-24)/1.25 var(--display); color: var(--accent); text-align: center; text-wrap: balance; }
+@keyframes cheer { from { opacity: 0; transform: translateY(-1rem) scale(0.96); } }
 .update { top: calc(var(--s-2) + env(safe-area-inset-top)); max-width: 28rem; margin-inline: auto; }
 
 /* Small tablets and the inner screen of a foldable phone, held upright */
@@ -281,6 +286,7 @@ main:has(.breath-stage) > h1 { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
+  .cheer { animation: none; }
   .dot-track.round .dot { animation: none; }
   .circle-fill { animation: none; transform: scale(0.8); }
   .breath-fill { visibility: hidden; }
@@ -378,7 +384,7 @@ main > .cols:first-child .doses + .hero .hero-day { padding-top: 9.5rem; }
 @media print {
   html { background: var(--ground) !important; }
   body { padding: 0; }
-  nav, .top, .noprint, .toast, .update, .medbar { display: none !important; }
+  nav, .top, .noprint, .cheer, .toast, .update, .medbar { display: none !important; }
   .block { break-inside: auto; }
   tr { break-inside: avoid; }
 }

@@ -1020,3 +1020,36 @@ test('the phone voice never speaks while the recording is loading, only when it 
     assert.deepEqual(phone, ['Squat'], 'no internet and nothing stored');
   } finally { globalThis.window = keep.w; globalThis.fetch = keep.f; globalThis.SpeechSynthesisUtterance = keep.u; globalThis.location = keep.l; Date.now = now; }
 });
+
+test('compliments: once per win, never for food, weight, fasting or medicine, no line twice in a round', async () => {
+  const { LINES, wins, pick, best, createPraise } = await import('../js/praise.js');
+  const { createStore } = await import('../js/store.js');
+  const { dateKey } = await import('../js/core.js');
+  const box = new Map(), day = dateKey(new Date());
+  const store = createStore({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k) });
+  const shown = [];
+  const praise = createPraise({ store, read: () => null, write: () => {}, show: (t) => shown.push(t) });
+  for (const id of ['firstmeal', 'lastmeal', 'eatclose', 'water', 'weigh', 'med-a-1']) store.put(day, `item-${id}`, { status: 'done' });
+  store.put(day, 'weight', { kg: 80 }); store.put(day, 'breath-1', { secs: 90, target: 60 }); store.put(day, 'longfast-1', { hours: 24 });
+  store.put(day, 'item-evening', { status: 'skipped' });
+  assert.deepEqual(shown, []);
+  store.put(day, 'item-morning', { status: 'done' });
+  assert.equal(shown.length, 1); assert.ok(LINES.session.includes(shown[0]));
+  store.remove(day, 'item-morning'); store.put(day, 'item-morning', { status: 'done' });
+  assert.equal(shown.length, 1);
+  store.put(day, 'item-meditate', { status: 'done' }); assert.ok(LINES.calm.includes(shown[1]));
+  store.put(day, 'water-1', { ml: 1500 }); assert.equal(shown.length, 2);
+  store.set('waterGoal', 1400); assert.equal(shown.length, 2); // a smaller goal is no win
+  store.put(day, 'steps', { n: 9000 }); assert.ok(LINES.steps.includes(shown[2]));
+  praise.hush(true); store.put(day, 'eyes-1', { n: 0 }); assert.equal(shown.length, 3); assert.equal(praise.line('set'), '');
+  praise.hush(false); store.put(day, 'eyes-2', { n: 0 }); assert.equal(shown.length, 4);
+  store.set('praise', false); store.put(day, 'eyes-3', { n: 0 }); assert.equal(shown.length, 4);
+  assert.equal(wins(store.state, '2020-01-01').size, 0);
+  assert.equal(best(['session', 'pushups', 'break']), 'pushups');
+  const memory = {};
+  for (const kind of Object.keys(LINES)) {
+    const n = LINES[kind].length, got = Array.from({ length: n + 1 }, () => pick(kind, memory));
+    assert.equal(new Set(got.slice(0, n)).size, n); assert.notEqual(got[n], got[n - 1]);
+    for (const t of LINES[kind]) assert.ok(t.length <= 80 && !/\b(weight|thin|slim|calor|fat|kilo|diet)/i.test(t), t);
+  }
+});

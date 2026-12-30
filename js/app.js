@@ -1,11 +1,12 @@
 import { dateKey } from './core.js';
 // Start, hash router and what connects the parts.
-import { h, icon, toast } from './ui.js';
+import { h, icon, toast, cheer } from './ui.js';
 import { createStore, keepStorage } from './store.js';
 import { createSync } from './sync.js';
 import { configure, unlock } from './sound.js';
 import { settingsOf } from './data.js';
 import { createDesk } from './desk.js';
+import { createPraise } from './praise.js';
 import { today } from './screens/today.js';
 import { player } from './screens/player.js';
 import { breathe } from './screens/breathe.js';
@@ -54,6 +55,7 @@ const ctx = {
   read: (k) => { try { return storage.getItem(k); } catch { return null; } },
   write: (k, v) => { try { storage.setItem(k, v); } catch { /* the backup file itself was still made */ } },
 };
+ctx.praise = createPraise({ store, read: ctx.read, write: ctx.write, show: cheer });
 const route = () => location.hash.replace(/^#\/?/, '').split('/');
 ctx.desk = createDesk({ store, go: ctx.go, changed: () => refresh(), read: ctx.read, write: ctx.write });
 

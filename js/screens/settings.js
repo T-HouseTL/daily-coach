@@ -82,6 +82,10 @@ export function settings(root, ctx) {
     button('Hear it', () => { unlock(); sample(); }),
     h('p', { class: 'quiet' }, 'The voice works offline once it has been heard. No sound on the iPhone? Check the silent switch.')));
 
+  root.append(section('Compliments',
+    sw('praise', 'Funny compliments when I do well'),
+    h('p', { class: 'quiet' }, 'After a set, a session or a goal. Never about weight, food or fasting.')));
+
   root.append(section('Computer breaks',
     field('From', input('deskFrom', 'time')), field('To', input('deskTo', 'time')),
     field('Break every, minutes', input('deskEvery', 'number', { min: 15, max: 120, step: 5 })),

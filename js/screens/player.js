@@ -6,6 +6,7 @@ import { LIB } from '../library.js';
 import { burn, burnWeight, aboutText, NO_WEIGHT, ESTIMATE } from '../burn.js';
 import { mountDemo } from '../demo.js';
 import { musicPanel } from '../music.js';
+import { kindOf } from '../praise.js';
 import { beep, buzz, signal, say, hush } from '../sound.js';
 
 const LEAD = 3000;
@@ -43,7 +44,7 @@ export function player(root, ctx, [id, turn]) {
   }
 
   let sex = settingsOf(store.state).figure;
-  let at = 0, phase = 'preview', startAt = 0, endAt = 0, said = -1, release = null, timer = null, skipped = 0, message = '';
+  let at = 0, phase = 'preview', startAt = 0, endAt = 0, said = -1, release = null, timer = null, skipped = 0, message = '', cheer = '';
   const log = [];
   const figure = h('div', { class: 'figure' });
   let demo = null;
@@ -147,12 +148,15 @@ export function player(root, ctx, [id, turn]) {
     const setId = `set-${uid()}`;
     if (store.put(day, setId, data)) log.push({ ...data, setId, full: x.mode !== 'time' || secs >= x.secs });
     else message = store.lastError;
+    // Only a set held to its end is praised, and nothing more is said once something hurt.
+    if (log.at(-1)?.setId === setId && log.at(-1).full && at + 1 < steps.length) cheer = ctx.praise.line(kindOf(id) === 'calm' ? 'calmSet' : 'set');
     advance(x);
   }
 
   function pain() {
     const x = steps[at];
     const push = isPush(x.move);
+    ctx.praise.hush(true);
     if (push) store.put(day, 'pain', { until: addDays(day, 2) });
     steps = steps.filter((y, i) => i < at || (push ? !isPush(y.move) : y.move !== x.move));
     message = push ? 'Push-ups stop for now and are halved for 3 days. If the pain stays, see a doctor.'
@@ -188,12 +192,14 @@ export function player(root, ctx, [id, turn]) {
     const num = h('span', { class: 'huge' }, clock(secs));
     panel.replaceChildren(
       message ? h('p', { class: 'warn', role: 'alert' }, message) : '',
+      cheer ? h('p', { class: 'cheer-line', role: 'status' }, cheer) : '',
       h('p', { class: 'quiet' }, 'Rest'), num, counted(prev),
       h('h2', null, `Next: ${LIB[x.move].name}${x.side ? `, ${x.side.toLowerCase()}` : ''}`),
       x.move === 'wallSit' ? h('p', { class: 'quiet' }, x.label) : '',
       h('div', { class: 'row' }, button('+15 s', () => { endAt += 15000; tick(); }), button('Skip rest', beginSet, 'primary')));
     tick.num = num;
     message = '';
+    cheer = '';
   }
 
   function burned() {
@@ -217,6 +223,8 @@ export function player(root, ctx, [id, turn]) {
       tally.set(e.move, t);
     }
     let saved = !store.lastError;
+    const praise = log.some((e) => e.full) ? ctx.praise.line(kindOf(id)) : '';
+    ctx.praise.hush(true); // said here, not a second time on top
     if (log.length && id !== 'break') {
       saved = store.put(day, `item-${id}`, { status: 'done' });
       if (planksHeld(session.steps, ofKind(store.state, day, 'set-').filter((e) => e.session === id))) store.put(day, `plankok-${id}`);
@@ -227,6 +235,7 @@ export function player(root, ctx, [id, turn]) {
     };
     panel.replaceChildren(
       message ? h('p', { class: 'warn' }, message) : '',
+      praise && saved ? h('p', { class: 'cheer-line', role: 'status' }, praise) : '',
       h('h2', null, log.length ? (saved ? 'Saved' : 'Not saved') : 'Nothing done this time'),
       saved ? '' : h('p', { class: 'warn', role: 'alert' }, store.lastError),
       h('ul', { class: 'rows' }, [...tally].map(([move, t]) => h('li', null, h('span', { class: 'grow' }, LIB[move].name),
@@ -242,5 +251,5 @@ export function player(root, ctx, [id, turn]) {
 
   show();
   preview();
-  return () => { music.destroy(); clearInterval(timer); hush(); release?.(); demo?.destroy(); };
+  return () => { ctx.praise.hush(false); music.destroy(); clearInterval(timer); hush(); release?.(); demo?.destroy(); };
 }
