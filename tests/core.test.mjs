@@ -338,12 +338,9 @@ test('lymph claps: nine on every spot; push-ups take turns; every voice knows ev
   const { EYE_STEPS } = await import('../js/sessions.js');
   const { VOICES, SAMPLE, partsOf } = await import('../js/sound.js');
   const { readFileSync } = await import('node:fs');
-  // Names of 30 Dec 2026, not recorded yet: the voice says the side and the numbers, the screen shows the name.
-  const LATER = ['wallBridge', 'wallSlide', 'legLift', 'wallRoll', 'clamshell', 'donkeyKick', 'sideLegLift', 'fireHydrant', 'catCow', 'childPose', 'butterfly', 'seatedFold'];
-  const named = Object.entries(LIB).filter(([id]) => !LATER.includes(id)).map((x) => x[1]);
   for (const id of Object.keys(VOICES)) {
     const map = JSON.parse(readFileSync(new URL(`../assets/voice/${id}.json`, import.meta.url)));
-    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, 'Get up from the computer.', ...EYE_STEPS.map((x) => x.say), ...named.flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
+    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, 'Get up from the computer.', ...EYE_STEPS.map((x) => x.say), ...Object.values(LIB).flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
   }
 });
 

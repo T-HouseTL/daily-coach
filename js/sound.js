@@ -50,7 +50,7 @@ function load(id) {
   since = lost === id ? 0 : Date.now(); // a voice that could not be had is not waited for again
   job = (async () => {
     try {
-      const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?7`), fetch(`./assets/voice/${id}.json?7`)]);
+      const [a, b] = await Promise.all([fetch(`./assets/voice/${id}.m4a?8`), fetch(`./assets/voice/${id}.json?8`)]);
       if (!a.ok || !b.ok) throw new Error('no voice');
       const got = { bytes: await a.arrayBuffer(), list: await b.json() };
       if (who !== id) return;
