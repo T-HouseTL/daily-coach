@@ -338,9 +338,12 @@ test('lymph claps: nine on every spot; push-ups take turns; every voice knows ev
   const { EYE_STEPS } = await import('../js/sessions.js');
   const { VOICES, SAMPLE, partsOf } = await import('../js/sound.js');
   const { readFileSync } = await import('node:fs');
+  // Names of 30 Dec 2026, not recorded yet: the voice says the side and the numbers, the screen shows the name.
+  const LATER = ['wallBridge', 'wallSlide', 'legLift', 'wallRoll', 'clamshell', 'donkeyKick', 'sideLegLift', 'fireHydrant', 'catCow', 'childPose', 'butterfly', 'seatedFold'];
+  const named = Object.entries(LIB).filter(([id]) => !LATER.includes(id)).map((x) => x[1]);
   for (const id of Object.keys(VOICES)) {
     const map = JSON.parse(readFileSync(new URL(`../assets/voice/${id}.json`, import.meta.url)));
-    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, 'Get up from the computer.', ...EYE_STEPS.map((x) => x.say), ...Object.values(LIB).flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
+    for (const text of [1, 60, 'In', 'Out', 'Ten seconds', 'Stop. Breathe.', SAMPLE, 'Get up from the computer.', ...EYE_STEPS.map((x) => x.say), ...named.flatMap((m) => [m.name, `${m.name}, Left side`, `${m.name}, Each side`])]) assert.ok(partsOf(text, map), `${id}: ${text}`);
   }
 });
 
@@ -887,6 +890,41 @@ test('version 21, faults of the hunt', async () => {
   // The friend message never sends an old weight as today's.
   old.put('2026-12-20', 'weight', { kg: 70 });
   assert.match(f.shareText(old.state, '2026-12-29', f.HELLOS[0], ['weight']), /Weight: not noted/);
+});
+
+test('wall Pilates, hips and glutes, soft stretch', async () => {
+  const { buildSession } = await import('../js/sessions.js');
+  const { LIB } = await import('../js/library.js');
+  const { ACTIVITIES, changePlan } = await import('../js/plan.js');
+  const { habitDay } = await import('../js/habits.js');
+  const { settingsOf } = await import('../js/data.js');
+  const { metOf } = await import('../js/burn.js');
+  const day = '2027-01-05', fresh = () => createStore(memory());
+  const get = (s, id) => buildSession(s.state, day, id).steps, ids = (s, id) => get(s, id).map((x) => x.move);
+  const secs = (x) => x.reduce((a, y, i) => a + 3 + (y.secs || y.reps * LIB[y.move].tempo) + (i < x.length - 1 ? y.rest : 0), 0) / 60;
+  const plain = fresh();
+  for (const id of ['pilates', 'hips', 'soft']) {
+    const a = ACTIVITIES.find((x) => x.id === id);
+    assert.ok(Math.abs(secs(get(plain, id)) - a.minutes) < 0.6, `${id} takes the minutes it says: ${secs(get(plain, id))}`);
+    assert.ok(!c.schedule({}, day).some((i) => i.id === id), 'off until chosen');
+    for (const m of ids(plain, id)) assert.ok(metOf(m) > 0 && metOf(m) <= 2.8, m);
+  }
+  assert.ok(ids(plain, 'pilates').includes('wallSit') && ids(plain, 'pilates').at(-1) === 'wallRoll');
+  for (const key of ['heart', 'fainting', 'clot', 'pregnant', 'gentle']) {
+    const s = fresh(); if (key === 'gentle') s.set('gentle', true); else s.set('health', { [key]: true });
+    const x = ids(s, 'pilates');
+    assert.ok(!x.includes('wallSit') && !x.includes('wallRoll') && x.at(-1) === 'cornerStretch', key);
+    assert.equal(x.includes('wallBridge'), key !== 'pregnant');
+  }
+  const p = fresh(); p.set('health', { pregnant: true });
+  assert.ok(ids(p, 'pilates').includes('wallPushup') && !ids(p, 'soft').includes('seatedFold'));
+  assert.deepEqual(get(plain, 'hips').slice(0, 4).map((x) => `${x.move} ${x.side}`), ['clamshell Left side', 'sideLegLift Left side', 'clamshell Right side', 'sideLegLift Right side']);
+  const { key, value } = changePlan({ ...c.DEFAULTS }, 'usual', 'pilates', { on: true }, day);
+  const s = fresh(); s.set(key, value);
+  assert.ok(c.schedule(settingsOf(s.state), day).some((i) => i.id === 'pilates'));
+  assert.match(c.buildICS({ plans: value }, 'https://x/', day), /SUMMARY:Wall Pilates/);
+  s.put(day, 'item-pilates', { status: 'done' });
+  assert.equal(habitDay(s.state, day, day).pilates.is, 'done');
 });
 
 test('wall sit and corner chest stretch', async () => {

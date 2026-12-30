@@ -11,7 +11,7 @@ import { eaten, foodOn, foodPlan } from './food.js';
 
 export const plankOn = (state, day) => ofKind(state, day, 'set-').filter((e) => e.move === 'plank').reduce((s, e) => s + (e.secs || 0), 0);
 const TICKS = [['weigh', 'Weigh-in'], ['lymph', 'Lymph wake-up'], ['morning', 'Morning set'], ['evening', 'Evening set'], ['calisthenics', 'Calisthenics'],
-  ['flow', 'Body flow'], ['dance', 'Dance'], ['ground', 'Grounding'], ['walk', 'Brisk walk'], ['kegel', 'Kegels'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch'], ['meditate', 'Meditation'], ['tired', 'Easy day'], ['med', 'Medicine']];
+  ['flow', 'Body flow'], ['dance', 'Dance'], ['pilates', 'Wall Pilates'], ['hips', 'Hips and glutes'], ['ground', 'Grounding'], ['walk', 'Brisk walk'], ['kegel', 'Kegels'], ['eatclose', 'Fasting kept'], ['breathe', 'Breathing'], ['stretch', 'Evening stretch'], ['soft', 'Soft stretch'], ['meditate', 'Meditation'], ['tired', 'Easy day'], ['med', 'Medicine']];
 const MANY = { kegel: /^kegel/, med: /^med-/ }; // several times a day, one row
 const daily = (state) => everOwn(state).filter((x) => x.per === 'day');
 const extra = (state) => [...daily(state).map((x) => [`own-${x.id}`, isTick(x) ? x.name : `${x.name}, ${x.goal}${x.unit ? ` ${x.unit}` : ''}`]), ...activeQuits(state).map((q) => [`quit-${q.id}`, `Free of: ${q.name}`])];

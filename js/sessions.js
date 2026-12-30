@@ -148,6 +148,26 @@ const tired = () => [step('march', { secs: 60, rest: 5 }), step('calfRaise', { r
 const stretch = () => [step('deepSquat', { secs: 40, rest: 10 }), step('kneeFlow', { reps: 6, rest: 10 }),
   ...sided('backTurn', { secs: 32, rest: 5 }), step('hipSwitch', { secs: 60, rest: 0 })];
 
+// Two rounds beside a wall. Nobody lies flat on the back when pregnant, and the wall sit and
+// the roll-down (head low, then up) stay out where a wall sit does.
+function pilates(state, day) {
+  const safe = wallSitOk(state, day) && !gentleOn(settingsOf(state), day), flat = !settingsOf(state).health?.pregnant;
+  const round = (n) => [
+    ...(flat ? [step('wallBridge', { reps: 10, rest: 10, label: `Round ${n} of 2` }), step('wallSlide', { reps: 10, rest: 15, label: `Round ${n} of 2, left and right in turn` })]
+      : [step('wallPushup', { reps: 10, rest: 15, label: `Round ${n} of 2` })]),
+    ...sided('legLift', { reps: 10, rest: 10, label: `Round ${n} of 2` }),
+    ...(safe ? [step('wallSit', { secs: 30, rest: 20, label: 'Keep breathing, come up any time. Skip it with high blood pressure, unless your doctor agrees.' })] : []),
+  ];
+  return [...round(1), ...round(2), safe ? step('wallRoll', { reps: 5, rest: 0, label: 'Slowly, the head comes up last' }) : step('cornerStretch', { secs: 30, rest: 0 })];
+}
+// Both lying moves on one side first, so that you turn over only once.
+const hips = () => [
+  ...['Left side', 'Right side'].flatMap((side) => ['clamshell', 'sideLegLift'].map((move) => step(move, { reps: 12, rest: 8, side }))),
+  ...sided('donkeyKick', { reps: 12, rest: 8 }), ...sided('fireHydrant', { reps: 10, rest: 8 }),
+];
+const soft = (state) => [step('catCow', { secs: 60, rest: 5 }), step('childPose', { secs: 60, rest: 8 }), step('butterfly', { secs: 60, rest: 8 }),
+  ...(settingsOf(state).health?.pregnant ? [] : [step('seatedFold', { secs: 60, rest: 8 })]), step('childPose', { secs: 40, rest: 0, label: 'Once more, breathe out slowly' })];
+
 // Eye break. `say` is recorded, so a new sentence needs docs/voice/record.py.
 export const EYE_STEPS = [
   { name: 'Look far away', secs: 20, how: 'Out of the window, or at the far end of the room, 6 metres or more.', say: 'Look far away, out of the window.' },
@@ -178,6 +198,9 @@ export function buildSession(state, day, id, turn = 0) {
   if (id === 'dance') return { id, title: 'Dance', steps: s.figure === 'man' ? danceMan() : dance() };
   if (id === 'flow') return { id, title: 'Body flow', steps: flow() };
   if (id === 'stretch') return { id, title: 'Evening stretch', steps: stretch() };
+  if (id === 'pilates') return { id, title: 'Wall Pilates', steps: pilates(state, day) };
+  if (id === 'hips') return { id, title: 'Hips and glutes', steps: hips() };
+  if (id === 'soft') return { id, title: 'Soft stretch', steps: soft(state) };
   const breaks = breakMoves(state, day);
   if (id === 'break') return { id, title: 'Desk break', steps: [breakStep(breaks[turn % breaks.length])] };
   return null;

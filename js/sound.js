@@ -130,7 +130,8 @@ export const partsOf = (text, list) => {
 export function say(text) {
   if (!on.voice) return;
   hush(); // never queue: an old count must not run past the set
-  const parts = audio && map ? partsOf(text, map) : null;
+  // A name without a recording yet: play what there is of it, and never mix in the phone's own voice.
+  const parts = audio && map ? partsOf(text, map) || String(text).split(', ').filter((p) => map[p]) : null;
   if (parts) {
     let t = ctx.currentTime + 0.01;
     for (const p of parts) {

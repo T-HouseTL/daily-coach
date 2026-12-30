@@ -19,7 +19,7 @@ let answered = 0;
 let tilesOpen = false;
 const ICON = { breath: 'breathe', habits: 'week', meditate: 'sun', med: 'done', period: 'water' };
 const STILL = { pushups: 'pushup', breathe: 'bellyBreath', kegel: 'kegel', lymph: 'lymphNeck', stretch: 'hipFlexor' };
-const iconFor = (i) => ({ morning: 'pushups', evening: 'pushups', calisthenics: 'pushups', weigh: 'weight', lymph: 'lymph', breathe: 'breathe', walk: 'walk', dance: 'dance', ground: 'ground', meditate: 'sun', flow: 'flow', stretch: 'stretch',
+const iconFor = (i) => ({ morning: 'pushups', evening: 'pushups', calisthenics: 'pushups', weigh: 'weight', lymph: 'lymph', breathe: 'breathe', walk: 'walk', dance: 'dance', ground: 'ground', meditate: 'sun', flow: 'flow', pilates: 'flow', hips: 'flow', soft: 'stretch', stretch: 'stretch',
   water: 'water', firstmeal: 'meal', lastmeal: 'meal', eatclose: 'fast' }[i.id] || (/^kegel/.test(i.id) ? 'kegel' : 'done'));
 
 export function today(root, ctx) {

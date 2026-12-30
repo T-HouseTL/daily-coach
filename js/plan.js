@@ -21,10 +21,13 @@ export const ACTIVITIES = [
   act('calisthenics', 'Calisthenics', 'session', 20, (s) => s.calisthenics, { days: [1, 3, 5], hard: true }),
   act('dance', 'Dance', 'session', 11, (s) => s.calisthenics, { days: [2, 6], hard: true }),
   act('flow', 'Body flow', 'session', 8, (s) => s.calisthenics, { days: [4], hard: true }),
+  act('pilates', 'Wall Pilates', 'session', 9, (s) => after(s.calisthenics, 25), { days: [2, 4, 6], on: false, hard: true, hint: 'Gentle, you need only a wall' }),
+  act('hips', 'Hips and glutes', 'session', 6, (s) => after(s.calisthenics, 35), { days: [1, 3, 5], on: false, hard: true, hint: 'On a mat, no equipment' }),
   act('evening', 'Evening strength', 'session', 20, (s) => s.evening, { hint: 'Push-ups, plank and calves' }),
   act('breathe', 'Breathing', 'breath', 10, (s) => s.breathe),
   act('kegel3', 'Kegels, evening', 'session', 2, (s, t) => after(t('breathe'), 10), { title: 'Kegels' }),
   act('stretch', 'Evening stretch', 'session', 5, (s, t) => after(t('breathe'), 15)),
+  act('soft', 'Soft stretch', 'session', 5, (s, t) => after(t('breathe'), 20), { on: false, hint: 'Slow stretches on the floor' }),
 ];
 
 export const mondayOf = (date) => addDays(date, -((weekday(date) + 6) % 7));

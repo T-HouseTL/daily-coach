@@ -346,7 +346,7 @@ export function buildICS(settings, baseUrl, from = dateKey(new Date()), marks = 
   if (meals) events.push(ev('firstmeal', 'Eating opens, protein first', win.start, 20));
   // Small things get an alarm only when you gave them a time or days of your own.
   for (const a of list) {
-    if (a.id === 'morning' ? joined : !['calisthenics', 'dance', 'flow', 'walk', 'evening', 'ground', 'meditate'].includes(a.id) && !a.ownTime && !a.ownDays) continue;
+    if (a.id === 'morning' ? joined : !['calisthenics', 'dance', 'flow', 'pilates', 'hips', 'soft', 'walk', 'evening', 'ground', 'meditate'].includes(a.id) && !a.ownTime && !a.ownDays) continue;
     let { days } = a;
     if (a.id === 'walk' && !a.ownDays && by.calisthenics) days = days.filter((d) => !by.calisthenics.days.includes(d));
     if (days.length) events.push(vevent({ uid: a.id === 'morning' ? 'morning-set' : a.id, title: a.title, time: a.time, minutes: a.minutes, days: days.length === 7 ? null : days, url: url(a.id), from }));
